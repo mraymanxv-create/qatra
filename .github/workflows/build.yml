@@ -75,7 +75,15 @@ jobs:
               private final RectF card = new RectF();
               private long start = 0;
               private float time = 0;
-              static int frames = 0;
+              static int frames = 0, reached = 0;
+              // مؤقت مستقل يطلب رسم كل إطار، دون الاعتماد على حلقة الرسم في النظام
+              private final Runnable tick = new Runnable() {
+                  @Override
+                  public void run() {
+                      invalidate();
+                      if (SystemClock.uptimeMillis() - start < TOTAL) postDelayed(this, 16);
+                  }
+              };
           
               ChargeView(Context c, int level, Rect notch, int screenWidth, Runnable done) {
                   super(c);
@@ -106,14 +114,16 @@ jobs:
               protected void onAttachedToWindow() {
                   super.onAttachedToWindow();
                   frames = 0;
+                  reached = 0;
                   start = SystemClock.uptimeMillis();
                   postDelayed(done, (long) TOTAL);
-                  invalidate();
+                  post(tick);
               }
           
               @Override
               protected void onDetachedFromWindow() {
                   removeCallbacks(done);
+                  removeCallbacks(tick);
                   super.onDetachedFromWindow();
               }
           
@@ -136,12 +146,12 @@ jobs:
               protected void onDraw(Canvas c) {
                   time = Math.min(TOTAL, SystemClock.uptimeMillis() - start);
                   frames++;
+                  reached = (int) time;
                   try {
                       paint(c);
                   } catch (Exception e) {
                       DropService.lastError = "رسم: " + e;
                   }
-                  if (time < TOTAL) postInvalidateOnAnimation();
               }
           
               private void paint(Canvas c) {
@@ -911,7 +921,7 @@ jobs:
                           state.postDelayed(new Runnable() {
                               @Override
                               public void run() {
-                                  state.setText(report() + "\nإطارات الشحن: " + ChargeView.frames);
+                                  state.setText(report());
                               }
                           }, 1500);
                       }
@@ -948,7 +958,8 @@ jobs:
               }
           
               private String report() {
-                  return "النسخة 3 • الخدمة: " + (DropService.instance != null ? "متصلة ✅" : "غير متصلة ❌")
+                  return "النسخة 4 • الخدمة: " + (DropService.instance != null ? "متصلة ✅" : "غير متصلة ❌")
+                          + (ChargeView.frames == 0 ? "" : "\nآخر شحن: " + ChargeView.frames + " إطار، " + ChargeView.reached + " ms")
                           + (DropService.lastError.isEmpty() ? "" : "\n" + DropService.lastError);
               }
           
