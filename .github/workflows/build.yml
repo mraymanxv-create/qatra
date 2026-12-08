@@ -1,0 +1,697 @@
+name: Build Qatra
+on:
+  push:
+    paths: ['.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Write code
+        run: |
+          mkdir -p src res/xml
+          cat > AndroidManifest.xml <<'QATRA_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.qatra.app">
+            <queries>
+              <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+            </queries>
+            <application android:label="قطرة" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <service android:name=".DropService" android:exported="false" android:label="قطرة"
+                  android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+                <meta-data android:name="android.accessibilityservice" android:resource="@xml/drop_service"/>
+              </service>
+              <service android:name=".Listener" android:exported="false" android:label="قطرة"
+                  android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+                <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+              </service>
+            </application>
+          </manifest>
+          QATRA_END
+          cat > res/xml/drop_service.xml <<'QATRA_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:canRetrieveWindowContent="false"/>
+          QATRA_END
+          cat > src/DropService.java <<'QATRA_END'
+          package com.qatra.app;
+          
+          import android.accessibilityservice.AccessibilityService;
+          import android.app.KeyguardManager;
+          import android.graphics.PixelFormat;
+          import android.graphics.Rect;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.view.Surface;
+          import android.view.WindowInsets;
+          import android.view.WindowManager;
+          import android.view.accessibility.AccessibilityEvent;
+          
+          public class DropService extends AccessibilityService {
+              static DropService instance;
+              private final Handler main = new Handler(Looper.getMainLooper());
+              private DropView view;
+          
+              @Override
+              protected void onServiceConnected() {
+                  instance = this;
+              }
+          
+              @Override
+              public void onDestroy() {
+                  remove();
+                  instance = null;
+                  super.onDestroy();
+              }
+          
+              @Override
+              public void onAccessibilityEvent(AccessibilityEvent event) { }
+          
+              @Override
+              public void onInterrupt() { }
+          
+              void show(final Note note) {
+                  main.post(new Runnable() {
+                      @Override
+                      public void run() {
+                          showNow(note);
+                      }
+                  });
+              }
+          
+              private void showNow(Note note) {
+                  KeyguardManager keys = getSystemService(KeyguardManager.class);
+                  if (keys != null && keys.isKeyguardLocked()) return; // لا نكشف الرسائل على شاشة القفل
+                  WindowManager wm = getSystemService(WindowManager.class);
+                  if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return;
+                  if (view != null) {
+                      view.update(note);
+                      return;
+                  }
+          
+                  // مكان الكاميرا يقرأ من الهاتف نفسه
+                  WindowInsets insets = wm.getMaximumWindowMetrics().getWindowInsets();
+                  Rect notch = null;
+                  if (insets.getDisplayCutout() != null) {
+                      Rect r = insets.getDisplayCutout().getBoundingRectTop();
+                      if (!r.isEmpty()) notch = r;
+                  }
+                  int screen = wm.getMaximumWindowMetrics().getBounds().width();
+          
+                  view = new DropView(this, note, notch, screen, new Runnable() {
+                      @Override
+                      public void run() {
+                          remove();
+                      }
+                  });
+                  WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                          WindowManager.LayoutParams.MATCH_PARENT,
+                          view.windowHeight(),
+                          WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                          WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                  | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                                  | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                  | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                          PixelFormat.TRANSLUCENT);
+                  p.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+                  p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                  p.setFitInsetsTypes(0);
+                  try {
+                      wm.addView(view, p);
+                  } catch (Exception e) {
+                      view = null;
+                  }
+              }
+          
+              private void remove() {
+                  if (view == null) return;
+                  try {
+                      getSystemService(WindowManager.class).removeView(view);
+                  } catch (Exception ignored) { }
+                  view = null;
+              }
+          }
+          QATRA_END
+          cat > src/DropView.java <<'QATRA_END'
+          package com.qatra.app;
+          
+          import android.animation.Animator;
+          import android.animation.AnimatorListenerAdapter;
+          import android.animation.ValueAnimator;
+          import android.content.Context;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapShader;
+          import android.graphics.Canvas;
+          import android.graphics.Color;
+          import android.graphics.LinearGradient;
+          import android.graphics.Matrix;
+          import android.graphics.Paint;
+          import android.graphics.Path;
+          import android.graphics.RectF;
+          import android.graphics.Rect;
+          import android.graphics.Shader;
+          import android.graphics.Typeface;
+          import android.text.Layout;
+          import android.text.StaticLayout;
+          import android.text.TextDirectionHeuristics;
+          import android.text.TextPaint;
+          import android.text.TextUtils;
+          import android.view.MotionEvent;
+          import android.view.View;
+          import android.view.animation.LinearInterpolator;
+          
+          final class DropView extends View {
+              private final float d;
+              private final float camX, camY, camR, screen;
+              private final float cardTop, cardH = 108, side = 10;
+              private final Runnable done;
+              private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private final Paint pic = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private final TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+              private final TextPaint bold = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+              private final TextPaint body = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+              private final RectF card = new RectF();
+              private Note note;
+              private StaticLayout appLine, titleLine, textLines;
+              private ValueAnimator anim;
+              private float progress = 0;
+              private float downY;
+              private boolean closing = false;
+              private final Runnable autoClose = new Runnable() {
+                  @Override
+                  public void run() {
+                      close();
+                  }
+              };
+          
+              DropView(Context c, Note n, Rect notch, int screenWidth, Runnable done) {
+                  super(c);
+                  this.done = done;
+                  d = c.getResources().getDisplayMetrics().density;
+                  screen = screenWidth;
+                  if (notch != null) {
+                      camX = notch.exactCenterX();
+                      camY = notch.top + notch.height() * 0.5f;
+                      camR = Math.min(Math.max(notch.width(), notch.height()) * 0.5f + 4 * d, 30 * d);
+                      cardTop = Math.max(notch.bottom, camY + camR) + 14 * d;
+                  } else {
+                      camX = screen / 2f;
+                      camY = 18 * d;
+                      camR = 15 * d;
+                      cardTop = camY + camR + 14 * d;
+                  }
+                  small.setTextSize(12 * d);
+                  small.setColor(0xB3FFFFFF);
+                  bold.setTextSize(16 * d);
+                  bold.setColor(Color.WHITE);
+                  bold.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+                  body.setTextSize(14 * d);
+                  body.setColor(0xE6FFFFFF);
+                  rim.setStyle(Paint.Style.STROKE);
+                  rim.setStrokeWidth(1.3f * d);
+                  setNote(n);
+              }
+          
+              int windowHeight() {
+                  return (int) (cardTop + (cardH + 24) * d);
+              }
+          
+              private void setNote(Note n) {
+                  note = n;
+                  int w = (int) (screen - (side * 2 + 16 + 56 + 14 + 18) * d);
+                  appLine = line(n.app + " · الآن", small, w, 1);
+                  titleLine = line(n.title, bold, w, 1);
+                  textLines = line(n.text, body, w, 2);
+              }
+          
+              private StaticLayout line(String s, TextPaint p, int w, int max) {
+                  s = s.replace('\n', ' ');
+                  return StaticLayout.Builder.obtain(s, 0, s.length(), p, Math.max(w, 1))
+                          .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                          .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
+                          .setMaxLines(max)
+                          .setEllipsize(TextUtils.TruncateAt.END)
+                          .build();
+              }
+          
+              void update(Note n) {
+                  setNote(n);
+                  if (closing) {
+                      closing = false;
+                      run(1, 500);
+                  }
+                  removeCallbacks(autoClose);
+                  postDelayed(autoClose, 5000);
+                  invalidate();
+              }
+          
+              @Override
+              protected void onAttachedToWindow() {
+                  super.onAttachedToWindow();
+                  run(1, 850);
+                  postDelayed(autoClose, 5500);
+              }
+          
+              @Override
+              protected void onDetachedFromWindow() {
+                  removeCallbacks(autoClose);
+                  if (anim != null) anim.cancel();
+                  super.onDetachedFromWindow();
+              }
+          
+              private void close() {
+                  if (closing) return;
+                  closing = true;
+                  removeCallbacks(autoClose);
+                  run(0, 520);
+              }
+          
+              private void run(final float to, long time) {
+                  if (anim != null) anim.cancel();
+                  anim = ValueAnimator.ofFloat(progress, to);
+                  anim.setDuration(time);
+                  anim.setInterpolator(new LinearInterpolator());
+                  anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                      @Override
+                      public void onAnimationUpdate(ValueAnimator a) {
+                          progress = (Float) a.getAnimatedValue();
+                          invalidate();
+                      }
+                  });
+                  anim.addListener(new AnimatorListenerAdapter() {
+                      private boolean cancelled = false;
+          
+                      @Override
+                      public void onAnimationCancel(Animator a) {
+                          cancelled = true;
+                      }
+          
+                      @Override
+                      public void onAnimationEnd(Animator a) {
+                          if (!cancelled && to == 0) post(done);
+                      }
+                  });
+                  anim.start();
+              }
+          
+              private static float part(float p, float from, float to) {
+                  float t = Math.max(0, Math.min(1, (p - from) / (to - from)));
+                  return t * t * (3 - 2 * t);
+              }
+          
+              private static float mix(float a, float b, float t) {
+                  return a + (b - a) * t;
+              }
+          
+              @Override
+              protected void onDraw(Canvas c) {
+                  float bud = part(progress, 0f, 0.2f);    // تظهر القطرة
+                  float fall = part(progress, 0.12f, 0.55f); // تنزل
+                  float open = part(progress, 0.4f, 0.9f);   // تنفتح
+                  float words = part(progress, 0.75f, 1f);   // يظهر النص
+                  if (bud <= 0) return;
+          
+                  // ارتداد خفيف عند الانفتاح
+                  float spring = (float) Math.sin(open * Math.PI) * 0.025f;
+          
+                  float dropR = camR * 0.9f;
+                  float fullW = screen - side * 2 * d;
+                  float w = mix(dropR * 2, fullW, open) * (1 + spring);
+                  float h = mix(dropR * 2, cardH * d, open);
+                  float top = mix(camY - dropR, cardTop, fall);
+                  float cx = mix(camX, screen / 2f, open);
+                  card.set(cx - w / 2, top, cx + w / 2, top + h);
+                  float corner = mix(dropR, 34 * d, open);
+          
+                  Path shape = new Path();
+                  shape.addRoundRect(card, corner, corner, Path.Direction.CW);
+          
+                  Path head = new Path();
+                  head.addCircle(camX, camY, camR * bud, Path.Direction.CW);
+                  shape.op(head, Path.Op.UNION);
+          
+                  // العنق السائل بين الكاميرا والبطاقة
+                  float y1 = camY + camR * 0.55f;
+                  float y2 = card.top + 2 * d;
+                  if (y2 > y1) {
+                      float a = camR * 0.8f * bud;
+                      float waist = camR * mix(0.75f, 0.42f, fall) * bud;
+                      float b = Math.min(camR * mix(0.9f, 1.55f, open), w / 2);
+                      float mid = (y1 + y2) / 2;
+                      Path neck = new Path();
+                      neck.moveTo(camX - a, y1);
+                      neck.cubicTo(camX - waist, mid, camX - waist, y2, camX - b, y2);
+                      neck.lineTo(camX - b, y2 + 4 * d);
+                      neck.lineTo(camX + b, y2 + 4 * d);
+                      neck.lineTo(camX + b, y2);
+                      neck.cubicTo(camX + waist, y2, camX + waist, mid, camX + a, y1);
+                      neck.close();
+                      shape.op(neck, Path.Op.UNION);
+                  }
+          
+                  // زجاج داكن
+                  fill.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
+                          new int[]{0xF2525070, 0xF22A2440, 0xF24A3348}, null, Shader.TileMode.CLAMP));
+                  fill.setShadowLayer(14 * d, 0, 6 * d, 0x66000000);
+                  c.drawPath(shape, fill);
+          
+                  // حافة لامعة
+                  rim.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
+                          new int[]{0xCCE9E4FF, 0x33FFFFFF, 0x33FFFFFF, 0xAAFFC9A8},
+                          new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+                  c.drawPath(shape, rim);
+          
+                  // حلقة حول الكاميرا
+                  Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  ring.setStyle(Paint.Style.STROKE);
+                  ring.setStrokeWidth(2 * d);
+                  ring.setColor(Color.argb((int) (150 * bud), 255, 255, 255));
+                  c.drawCircle(camX, camY, camR * 0.78f * bud, ring);
+          
+                  if (words <= 0) return;
+                  int alpha = (int) (255 * words);
+                  c.save();
+                  c.clipRect(card);
+                  c.translate(0, (1 - words) * 8 * d);
+          
+                  // الصورة على اليسار كما في التصميم
+                  float r = 28 * d;
+                  float px = card.left + 16 * d + r;
+                  float py = card.centerY();
+                  pic.setAlpha(alpha);
+                  if (note.picture != null) {
+                      Bitmap bm = note.picture;
+                      BitmapShader bs = new BitmapShader(bm, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                      Matrix m = new Matrix();
+                      m.setScale(2 * r / bm.getWidth(), 2 * r / bm.getHeight());
+                      m.postTranslate(px - r, py - r);
+                      bs.setLocalMatrix(m);
+                      pic.setShader(bs);
+                      c.drawCircle(px, py, r, pic);
+                  } else {
+                      pic.setShader(null);
+                      pic.setColor(0xFF5B6CFF);
+                      pic.setAlpha(alpha);
+                      c.drawCircle(px, py, r, pic);
+                      Paint letter = new Paint(Paint.ANTI_ALIAS_FLAG);
+                      letter.setColor(Color.WHITE);
+                      letter.setAlpha(alpha);
+                      letter.setTextSize(24 * d);
+                      letter.setTextAlign(Paint.Align.CENTER);
+                      String first = note.title.isEmpty() ? "•" : note.title.substring(0, note.title.offsetByCodePoints(0, 1));
+                      c.drawText(first, px, py + 8 * d, letter);
+                  }
+          
+                  small.setAlpha((int) (179 * words));
+                  bold.setAlpha(alpha);
+                  body.setAlpha((int) (230 * words));
+                  float tx = px + r + 14 * d;
+                  float total = appLine.getHeight() + titleLine.getHeight() + textLines.getHeight();
+                  c.translate(tx, card.centerY() - total / 2);
+                  appLine.draw(c);
+                  c.translate(0, appLine.getHeight());
+                  titleLine.draw(c);
+                  c.translate(0, titleLine.getHeight());
+                  textLines.draw(c);
+                  c.restore();
+              }
+          
+              @Override
+              public boolean onTouchEvent(MotionEvent e) {
+                  if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                      downY = e.getY();
+                      if (!card.contains(e.getX(), e.getY())) return false;
+                      removeCallbacks(autoClose);
+                      return true;
+                  }
+                  if (e.getAction() == MotionEvent.ACTION_UP) {
+                      if (downY - e.getY() < 24 * d && note.open != null) {
+                          try {
+                              note.open.send();
+                          } catch (Exception ignored) { }
+                      }
+                      close();
+                  }
+                  if (e.getAction() == MotionEvent.ACTION_CANCEL) close();
+                  return true;
+              }
+          }
+          QATRA_END
+          cat > src/Listener.java <<'QATRA_END'
+          package com.qatra.app;
+          
+          import android.app.Notification;
+          import android.content.pm.PackageManager;
+          import android.graphics.Bitmap;
+          import android.graphics.Canvas;
+          import android.graphics.drawable.Drawable;
+          import android.graphics.drawable.Icon;
+          import android.service.notification.NotificationListenerService;
+          import android.service.notification.StatusBarNotification;
+          
+          public class Listener extends NotificationListenerService {
+              private String last = "";
+              private long lastAt = 0;
+          
+              @Override
+              public void onNotificationPosted(StatusBarNotification sbn) {
+                  if (sbn == null || sbn.isOngoing() || getPackageName().equals(sbn.getPackageName())) return;
+                  Notification n = sbn.getNotification();
+                  if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+                  CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+                  CharSequence x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+                  if (t == null && x == null) return;
+                  String title = t == null ? "" : t.toString();
+                  String text = x == null ? "" : x.toString();
+          
+                  // التطبيقات تعيد إرسال نفس الإشعار أحياناً
+                  String sign = sbn.getKey() + title + text;
+                  long now = System.currentTimeMillis();
+                  if (sign.equals(last) && now - lastAt < 10000) return;
+                  last = sign;
+                  lastAt = now;
+          
+                  DropService drop = DropService.instance;
+                  if (drop == null) return;
+                  drop.show(new Note(appName(sbn.getPackageName()), title, text, picture(n, sbn.getPackageName()), n.contentIntent));
+              }
+          
+              private String appName(String pkg) {
+                  try {
+                      PackageManager pm = getPackageManager();
+                      return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+                  } catch (Exception e) {
+                      return "إشعار";
+                  }
+              }
+          
+              private Bitmap picture(Notification n, String pkg) {
+                  try {
+                      Icon icon = n.getLargeIcon();
+                      Drawable d = icon != null ? icon.loadDrawable(this) : getPackageManager().getApplicationIcon(pkg);
+                      if (d == null) return null;
+                      Bitmap b = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888);
+                      d.setBounds(0, 0, 160, 160);
+                      d.draw(new Canvas(b));
+                      return b;
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+          }
+          QATRA_END
+          cat > src/MainActivity.java <<'QATRA_END'
+          package com.qatra.app;
+          
+          import android.app.Activity;
+          import android.content.ComponentName;
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import android.widget.Toast;
+          
+          public class MainActivity extends Activity {
+              private TextView access, notes;
+              private float d;
+          
+              @Override
+              protected void onCreate(Bundle saved) {
+                  super.onCreate(saved);
+                  d = getResources().getDisplayMetrics().density;
+          
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  box.setPadding(dp(22), dp(48), dp(22), dp(32));
+          
+                  TextView title = text("قطرة", 40);
+                  title.setTypeface(Typeface.DEFAULT_BOLD);
+                  box.addView(title);
+                  TextView sub = text("إشعاراتك تخرج من الكاميرا", 16);
+                  sub.setAlpha(0.7f);
+                  box.addView(sub);
+          
+                  access = button(box, new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                      }
+                  });
+                  notes = button(box, new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                      }
+                  });
+                  button(box, new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          if (DropService.instance == null) {
+                              Toast.makeText(MainActivity.this, "فعّل إمكانية الوصول أولاً", Toast.LENGTH_LONG).show();
+                              return;
+                          }
+                          DropService.instance.show(new Note("الرسائل", "إميلي",
+                                  "نعم، كان المخبز الصغير عند الناصية. هل تأتي معنا يوم السبت؟", null, null));
+                      }
+                  }).setText("✨  تجربة إشعار");
+                  button(box, new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                  Uri.parse("package:" + getPackageName())));
+                      }
+                  }).setText("الإذن رمادي؟ افتح معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة");
+          
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.setFillViewport(true);
+                  scroll.setFitsSystemWindows(true);
+                  scroll.addView(box);
+                  scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                          new int[]{0xFF6A1B9A, 0xFF2E1A8F, 0xFF140F33}));
+                  setContentView(scroll);
+              }
+          
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  access.setText((enabled("enabled_accessibility_services", DropService.class) ? "✅" : "①")
+                          + "  إمكانية الوصول (للرسم حول الكاميرا)");
+                  notes.setText((enabled("enabled_notification_listeners", Listener.class) ? "✅" : "②")
+                          + "  قراءة الإشعارات");
+              }
+          
+              private boolean enabled(String key, Class<?> service) {
+                  String all = Settings.Secure.getString(getContentResolver(), key);
+                  if (all == null) return false;
+                  ComponentName me = new ComponentName(this, service);
+                  for (String one : all.split(":")) {
+                      if (me.equals(ComponentName.unflattenFromString(one))) return true;
+                  }
+                  return false;
+              }
+          
+              private TextView text(String s, int size) {
+                  TextView t = new TextView(this);
+                  t.setText(s);
+                  t.setTextSize(size);
+                  t.setTextColor(Color.WHITE);
+                  t.setGravity(Gravity.CENTER);
+                  return t;
+              }
+          
+              private TextView button(LinearLayout box, View.OnClickListener click) {
+                  TextView b = text("", 16);
+                  GradientDrawable glass = new GradientDrawable();
+                  glass.setColor(0x26FFFFFF);
+                  glass.setCornerRadius(dp(26));
+                  glass.setStroke(dp(1), 0x55FFFFFF);
+                  b.setBackground(glass);
+                  b.setPadding(dp(18), dp(18), dp(18), dp(18));
+                  b.setOnClickListener(click);
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  p.topMargin = dp(18);
+                  box.addView(b, p);
+                  return b;
+              }
+          
+              private int dp(int v) {
+                  return (int) (v * d);
+              }
+          }
+          QATRA_END
+          cat > src/Note.java <<'QATRA_END'
+          package com.qatra.app;
+          
+          import android.app.PendingIntent;
+          import android.graphics.Bitmap;
+          
+          final class Note {
+              final String app, title, text;
+              final Bitmap picture;
+              final PendingIntent open;
+          
+              Note(String app, String title, String text, Bitmap picture, PendingIntent open) {
+                  this.app = app;
+                  this.title = title;
+                  this.text = text;
+                  this.picture = picture;
+                  this.open = open;
+              }
+          }
+          QATRA_END
+      - name: Build APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SDK="$ANDROID_HOME"
+          BT="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)"
+          JAR="$SDK/platforms/$(ls "$SDK/platforms" | grep -E '^android-[0-9]+$' | sort -V | tail -1)/android.jar"
+          mkdir -p classes dex
+          "$BT/aapt2" compile --dir res -o res.zip
+          "$BT/aapt2" link -o base.apk -I "$JAR" --manifest AndroidManifest.xml res.zip \
+            --min-sdk-version 30 --target-sdk-version 35 \
+            --version-code "$GITHUB_RUN_NUMBER" --version-name "1.$GITHUB_RUN_NUMBER"
+          javac -encoding utf-8 -source 11 -target 11 -classpath "$JAR" -d classes src/*.java
+          "$BT/d8" --min-api 30 --lib "$JAR" --output dex $(find classes -name '*.class')
+          (cd dex && zip -q ../base.apk classes.dex)
+          "$BT/zipalign" -f 4 base.apk aligned.apk
+          # مفتاح توقيع ثابت حتى تتثبت التحديثات فوق النسخة القديمة
+          if [ ! -f qatra.keystore ]; then
+            keytool -genkeypair -keystore qatra.keystore -storepass qatra123 -keypass qatra123 \
+              -alias qatra -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Qatra"
+            git config user.name qatra-bot
+            git config user.email qatra-bot@users.noreply.github.com
+            git add qatra.keystore
+            git commit -m "Add signing key"
+            git push
+          fi
+          "$BT/apksigner" sign --ks qatra.keystore --ks-pass pass:qatra123 --out Qatra.apk aligned.apk
+          gh release create "v$GITHUB_RUN_NUMBER" Qatra.apk --title "Qatra $GITHUB_RUN_NUMBER" --notes "Qatra"
