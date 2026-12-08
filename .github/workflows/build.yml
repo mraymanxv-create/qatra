@@ -52,9 +52,6 @@ jobs:
           cat > src/ChargeView.java <<'QATRA_END'
           package com.qatra.app;
           
-          import android.animation.Animator;
-          import android.animation.AnimatorListenerAdapter;
-          import android.animation.ValueAnimator;
           import android.content.Context;
           import android.graphics.Canvas;
           import android.graphics.Color;
@@ -65,8 +62,8 @@ jobs:
           import android.graphics.RectF;
           import android.graphics.Shader;
           import android.graphics.Typeface;
+          import android.os.SystemClock;
           import android.view.View;
-          import android.view.animation.LinearInterpolator;
           
           final class ChargeView extends View {
               private static final float TOTAL = 4800, OUT = 700;
@@ -76,8 +73,9 @@ jobs:
               private final Runnable done;
               private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
               private final RectF card = new RectF();
-              private ValueAnimator anim;
+              private long start = 0;
               private float time = 0;
+              static int frames = 0;
           
               ChargeView(Context c, int level, Rect notch, int screenWidth, Runnable done) {
                   super(c);
@@ -103,38 +101,19 @@ jobs:
                   return (int) (cardTop + (cardH + 30) * d);
               }
           
+              // ساعة خاصة بنا: تعمل حتى لو أوقف الهاتف الرسوم المتحركة
               @Override
               protected void onAttachedToWindow() {
                   super.onAttachedToWindow();
-                  anim = ValueAnimator.ofFloat(0, TOTAL);
-                  anim.setDuration((long) TOTAL);
-                  anim.setInterpolator(new LinearInterpolator());
-                  anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                      @Override
-                      public void onAnimationUpdate(ValueAnimator a) {
-                          time = (Float) a.getAnimatedValue();
-                          invalidate();
-                      }
-                  });
-                  anim.addListener(new AnimatorListenerAdapter() {
-                      private boolean cancelled = false;
-          
-                      @Override
-                      public void onAnimationCancel(Animator a) {
-                          cancelled = true;
-                      }
-          
-                      @Override
-                      public void onAnimationEnd(Animator a) {
-                          if (!cancelled) post(done);
-                      }
-                  });
-                  anim.start();
+                  frames = 0;
+                  start = SystemClock.uptimeMillis();
+                  postDelayed(done, (long) TOTAL);
+                  invalidate();
               }
           
               @Override
               protected void onDetachedFromWindow() {
-                  if (anim != null) anim.cancel();
+                  removeCallbacks(done);
                   super.onDetachedFromWindow();
               }
           
@@ -155,6 +134,17 @@ jobs:
           
               @Override
               protected void onDraw(Canvas c) {
+                  time = Math.min(TOTAL, SystemClock.uptimeMillis() - start);
+                  frames++;
+                  try {
+                      paint(c);
+                  } catch (Exception e) {
+                      DropService.lastError = "رسم: " + e;
+                  }
+                  if (time < TOTAL) postInvalidateOnAnimation();
+              }
+          
+              private void paint(Canvas c) {
                   float progress = Math.min(part(time, 0, 900), 1 - part(time, TOTAL - OUT, TOTAL));
                   float bud = part(progress, 0f, 0.2f);
                   float fall = part(progress, 0.12f, 0.55f);
@@ -319,6 +309,7 @@ jobs:
           
           public class DropService extends AccessibilityService {
               static DropService instance;
+              static String lastError = "";
               private final Handler main = new Handler(Looper.getMainLooper());
               private DropView view;
               private ChargeView charge;
@@ -397,21 +388,30 @@ jobs:
                   if (!add(wm, view, view.windowHeight(), 0)) view = null;
               }
           
-              void showCharge() {
-                  if (view != null) return;
-                  WindowManager wm = getSystemService(WindowManager.class);
-                  if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return;
-                  removeCharge();
-                  BatteryManager battery = getSystemService(BatteryManager.class);
-                  int level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-                  charge = new ChargeView(this, level, notch(wm), screenWidth(wm), new Runnable() {
-                      @Override
-                      public void run() {
-                          removeCharge();
+              String showCharge() {
+                  try {
+                      WindowManager wm = getSystemService(WindowManager.class);
+                      if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return "الهاتف ليس بالوضع العمودي";
+                      remove();
+                      removeCharge();
+                      BatteryManager battery = getSystemService(BatteryManager.class);
+                      int level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                      charge = new ChargeView(this, level, notch(wm), screenWidth(wm), new Runnable() {
+                          @Override
+                          public void run() {
+                              removeCharge();
+                          }
+                      });
+                      // لا تحجب اللمس أثناء حركة الشحن
+                      if (!add(wm, charge, charge.windowHeight(), WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) {
+                          charge = null;
+                          return "تعذر فتح النافذة";
                       }
-                  });
-                  // لا تحجب اللمس أثناء حركة الشحن
-                  if (!add(wm, charge, charge.windowHeight(), WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) charge = null;
+                      return "تم تشغيل الحركة (" + level + "%)";
+                  } catch (Exception e) {
+                      lastError = "شحن: " + e;
+                      return lastError;
+                  }
               }
           
               // مكان الكاميرا يقرأ من الهاتف نفسه
@@ -444,6 +444,7 @@ jobs:
                       wm.addView(v, p);
                       return true;
                   } catch (Exception e) {
+                      lastError = "نافذة: " + e;
                       return false;
                   }
               }
@@ -840,6 +841,8 @@ jobs:
           import android.app.Activity;
           import android.content.ComponentName;
           import android.content.Intent;
+          import android.content.res.ColorStateList;
+          import android.graphics.drawable.RippleDrawable;
           import android.graphics.Color;
           import android.graphics.Typeface;
           import android.graphics.drawable.GradientDrawable;
@@ -854,7 +857,7 @@ jobs:
           import android.widget.Toast;
           
           public class MainActivity extends Activity {
-              private TextView access, notes;
+              private TextView access, notes, state;
               private float d;
           
               @Override
@@ -904,7 +907,13 @@ jobs:
                               Toast.makeText(MainActivity.this, "فعّل إمكانية الوصول أولاً", Toast.LENGTH_LONG).show();
                               return;
                           }
-                          DropService.instance.showCharge();
+                          state.setText(DropService.instance.showCharge());
+                          state.postDelayed(new Runnable() {
+                              @Override
+                              public void run() {
+                                  state.setText(report() + "\nإطارات الشحن: " + ChargeView.frames);
+                              }
+                          }, 1500);
                       }
                   }).setText("⚡  تجربة الشحن");
                   button(box, new View.OnClickListener() {
@@ -914,6 +923,10 @@ jobs:
                                   Uri.parse("package:" + getPackageName())));
                       }
                   }).setText("الإذن رمادي؟ افتح معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة");
+          
+                  state = text("", 13);
+                  state.setPadding(0, dp(18), 0, 0);
+                  box.addView(state);
           
                   ScrollView scroll = new ScrollView(this);
                   scroll.setFillViewport(true);
@@ -931,6 +944,12 @@ jobs:
                           + "  إمكانية الوصول (للرسم حول الكاميرا)");
                   notes.setText((enabled("enabled_notification_listeners", Listener.class) ? "✅" : "②")
                           + "  قراءة الإشعارات");
+                  state.setText(report());
+              }
+          
+              private String report() {
+                  return "النسخة 3 • الخدمة: " + (DropService.instance != null ? "متصلة ✅" : "غير متصلة ❌")
+                          + (DropService.lastError.isEmpty() ? "" : "\n" + DropService.lastError);
               }
           
               private boolean enabled(String key, Class<?> service) {
@@ -958,7 +977,7 @@ jobs:
                   glass.setColor(0x26FFFFFF);
                   glass.setCornerRadius(dp(26));
                   glass.setStroke(dp(1), 0x55FFFFFF);
-                  b.setBackground(glass);
+                  b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), glass, null));
                   b.setPadding(dp(18), dp(18), dp(18), dp(18));
                   b.setOnClickListener(click);
                   LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
