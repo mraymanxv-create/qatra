@@ -16,1537 +16,211 @@ jobs:
           java-version: '17'
       - name: Write code
         run: |
-          mkdir -p src res/xml res/mipmap-anydpi-v26
-          cat > AndroidManifest.xml <<'QATRA_END'
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.qatra.app">
-            <queries>
-              <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
-            </queries>
-            <application android:icon="@mipmap/flux_icon" android:label="FLUX" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true">
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN"/>
-                  <category android:name="android.intent.category.LAUNCHER"/>
-                </intent-filter>
-              </activity>
-              <activity android:name=".NotifActivity" android:exported="false"/>
-              <service android:name=".DropService" android:exported="false" android:label="FLUX"
-                  android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-                <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
-                <meta-data android:name="android.accessibilityservice" android:resource="@xml/drop_service"/>
-              </service>
-              <service android:name=".Listener" android:exported="false" android:label="FLUX"
-                  android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-                <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
-              </service>
-            </application>
-          </manifest>
-          QATRA_END
-          cat > res/xml/drop_service.xml <<'QATRA_END'
-          <?xml version="1.0" encoding="utf-8"?>
-          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-              android:accessibilityEventTypes="typeWindowStateChanged"
-              android:accessibilityFeedbackType="feedbackGeneric"
-              android:canRetrieveWindowContent="false"/>
-          QATRA_END
-          cat > res/mipmap-anydpi-v26/flux_icon.xml <<'QATRA_END'
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-            <background android:drawable="@drawable/flux_art"/>
-            <foreground android:drawable="@android:color/transparent"/>
-          </adaptive-icon>
-          QATRA_END
-          cat > gen_icon.py <<'QATRA_END'
-          import math, os, struct, zlib
-          S = 432
-          def rgb(h): return [int(h[i:i+2], 16) for i in (0, 2, 4)]
-          def over(p, c, a):
-              for k in range(3): p[k] += (c[k] - p[k]) * a
-          img = []
-          top, bottom, violet = rgb('24232C'), rgb('050507'), rgb('7A4DFF')
-          for y in range(S):
-              for x in range(S):
-                  t = max(0, min(1, ((x - 72) * 176 + (y - 72) * 288) / (176.0 ** 2 + 288 ** 2)))
-                  p = [top[k] + (bottom[k] - top[k]) * t for k in range(3)]
-                  g = math.hypot(x - 216, y - 224) / 136
-                  if g < 1:
-                      over(p, violet, .5 - .25 * g / .55 if g < .55 else .25 * (1 - g) / .45)
-                  img.append(p)
-          def dot(x, y, r, c, alpha):
-              x, y, r = 72 + x * .96, 72 + y * .96, r * .96
-              for j in range(int(y - r - 1), int(y + r + 2)):
-                  for i in range(int(x - r - 1), int(x + r + 2)):
-                      cover = max(0, min(1, r + .5 - math.hypot(i + .5 - x, j + .5 - y)))
-                      if cover: over(img[j * S + i], c, alpha(math.hypot(i + .5 - x, j + .5 - y) / r) * cover)
-          colors = [rgb('5CF2FF'), rgb('B28CFF'), rgb('FF6FC0')]
-          for arm in range(5):
-              for n in range(2, 20):
-                  t = n / 19; a = arm * 2 * math.pi / 5 + t * 2.8; r = 18 + 104 * t
-                  x, y = 150 + r * math.cos(a), 150 + r * math.sin(a)
-                  size = 9 * (1 - t) + 2.5; c = colors[arm % 3]; o = 1 - t * .45
-                  dot(x, y, size * 2, c, lambda d, o=o: .16 * o)
-                  dot(x, y, size, c, lambda d, o=o: o)
-          dot(150, 150, 34, [255] * 3, lambda d: max(0, min(1, 1 - (d - .0) * .67 if d < .45 else .7 * (1 - d) / .55)))
-          dot(150, 150, 16, [255] * 3, lambda d: 1)
-          raw = b''.join(b'\0' + bytes(int(round(v)) for p in img[y * S:(y + 1) * S] for v in p) for y in range(S))
-          def chunk(k, d): return struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
-          os.makedirs('res/drawable-xxxhdpi', exist_ok=True)
-          open('res/drawable-xxxhdpi/flux_art.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', S, S, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
-          QATRA_END
-          cat > src/ChargeView.java <<'QATRA_END'
-          package com.qatra.app;
-          
-          import android.content.Context;
-          import android.graphics.Canvas;
-          import android.graphics.Color;
-          import android.graphics.LinearGradient;
-          import android.graphics.Paint;
-          import android.graphics.Path;
-          import android.graphics.Rect;
-          import android.graphics.RectF;
-          import android.graphics.Shader;
-          import android.graphics.Typeface;
-          import android.os.SystemClock;
-          import android.view.View;
-          
-          final class ChargeView extends View {
-              private static final float TOTAL = 4800, OUT = 700;
-              private final float d, camX, camY, camR, screen, cardTop;
-              private final float cardW, cardH = 92;
-              private final int level;
-              private final Runnable done;
-              private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-              private final RectF card = new RectF();
-              private long start = 0;
-              private float time = 0;
-              static int frames = 0, reached = 0;
-              // مؤقت مستقل يطلب رسم كل إطار، دون الاعتماد على حلقة الرسم في النظام
-              private final Runnable tick = new Runnable() {
-                  @Override
-                  public void run() {
-                      invalidate();
-                      if (SystemClock.uptimeMillis() - start < TOTAL) postDelayed(this, 16);
-                  }
-              };
-          
-              ChargeView(Context c, int level, Rect notch, int screenWidth, Runnable done) {
-                  super(c);
-                  this.level = Math.max(0, Math.min(100, level));
-                  this.done = done;
-                  d = c.getResources().getDisplayMetrics().density;
-                  screen = screenWidth;
-                  if (notch != null) {
-                      camX = notch.exactCenterX();
-                      camY = notch.top + notch.height() * 0.5f;
-                      camR = Math.min(Math.max(notch.width(), notch.height()) * 0.5f + 4 * d, 30 * d);
-                      cardTop = Math.max(notch.bottom, camY + camR) + 14 * d;
-                  } else {
-                      camX = screen / 2f;
-                      camY = 18 * d;
-                      camR = 15 * d;
-                      cardTop = camY + camR + 14 * d;
-                  }
-                  cardW = Math.min(250 * d, screen - 24 * d);
-              }
-          
-              int windowHeight() {
-                  return (int) (cardTop + (cardH + 30) * d);
-              }
-          
-              // ساعة خاصة بنا: تعمل حتى لو أوقف الهاتف الرسوم المتحركة
-              @Override
-              protected void onAttachedToWindow() {
-                  super.onAttachedToWindow();
-                  frames = 0;
-                  reached = 0;
-                  start = SystemClock.uptimeMillis();
-                  postDelayed(done, (long) TOTAL);
-                  post(tick);
-              }
-          
-              @Override
-              protected void onDetachedFromWindow() {
-                  removeCallbacks(done);
-                  removeCallbacks(tick);
-                  super.onDetachedFromWindow();
-              }
-          
-              private static float part(float v, float from, float to) {
-                  float t = Math.max(0, Math.min(1, (v - from) / (to - from)));
-                  return t * t * (3 - 2 * t);
-              }
-          
-              private static float mix(float a, float b, float t) {
-                  return a + (b - a) * t;
-              }
-          
-              private int tint() {
-                  if (level <= 20) return 0xFFFF6B5E;
-                  if (level <= 45) return 0xFFFFC247;
-                  return 0xFF3DEB8A;
-              }
-          
-              @Override
-              protected void onDraw(Canvas c) {
-                  time = Math.min(TOTAL, SystemClock.uptimeMillis() - start);
-                  frames++;
-                  reached = (int) time;
-                  try {
-                      paint(c);
-                  } catch (Exception e) {
-                      DropService.lastError = "رسم: " + e;
-                  }
-              }
-          
-              private void paint(Canvas c) {
-                  float progress = Math.min(part(time, 0, 900), 1 - part(time, TOTAL - OUT, TOTAL));
-                  float bud = part(progress, 0f, 0.2f);
-                  float fall = part(progress, 0.12f, 0.55f);
-                  float open = part(progress, 0.4f, 0.95f);
-                  float show = part(progress, 0.75f, 1f);
-                  if (bud <= 0) return;
-                  int tint = tint();
-                  float spring = (float) Math.sin(open * Math.PI) * 0.06f;
-          
-                  float dropR = camR * 0.9f;
-                  float w = mix(dropR * 2, cardW, open) * (1 + spring);
-                  float h = mix(dropR * 2, cardH * d, open);
-                  float top = mix(camY - dropR, cardTop, fall);
-                  float cx = mix(camX, screen / 2f, open);
-                  card.set(cx - w / 2, top, cx + w / 2, top + h);
-                  float corner = mix(dropR, 40 * d, open);
-          
-                  Path shape = new Path();
-                  shape.addRoundRect(card, corner, corner, Path.Direction.CW);
-                  Path head = new Path();
-                  head.addCircle(camX, camY, camR * bud, Path.Direction.CW);
-                  shape.op(head, Path.Op.UNION);
-          
-                  float y1 = camY + camR * 0.55f;
-                  float y2 = card.top + 2 * d;
-                  if (y2 > y1) {
-                      float a = camR * 0.8f * bud;
-                      float waist = camR * mix(0.75f, 0.42f, fall) * bud;
-                      float b = Math.min(camR * mix(0.9f, 1.55f, open), w / 2);
-                      float mid = (y1 + y2) / 2;
-                      Path neck = new Path();
-                      neck.moveTo(camX - a, y1);
-                      neck.cubicTo(camX - waist, mid, camX - waist, y2, camX - b, y2);
-                      neck.lineTo(camX - b, y2 + 4 * d);
-                      neck.lineTo(camX + b, y2 + 4 * d);
-                      neck.lineTo(camX + b, y2);
-                      neck.cubicTo(camX + waist, y2, camX + waist, mid, camX + a, y1);
-                      neck.close();
-                      shape.op(neck, Path.Op.UNION);
-                  }
-          
-                  // جسم زجاجي داكن مع توهج بلون البطارية
-                  float pulse = 0.5f + 0.5f * (float) Math.sin(time / 260f);
-                  p.setStyle(Paint.Style.FILL);
-                  p.setShader(null);
-                  p.setColor(0xF5121A1C);
-                  p.setShadowLayer((12 + 10 * pulse) * d, 0, 3 * d, (tint & 0x00FFFFFF) | 0x77000000);
-                  c.drawPath(shape, p);
-                  p.clearShadowLayer();
-          
-                  p.setStyle(Paint.Style.STROKE);
-                  p.setStrokeWidth(1.4f * d);
-                  p.setColor((tint & 0x00FFFFFF) | 0x99000000);
-                  c.drawPath(shape, p);
-          
-                  // حلقة طاقة تدور حول الكاميرا
-                  float ringR = camR * 0.8f * bud;
-                  p.setStrokeWidth(2.4f * d);
-                  p.setStrokeCap(Paint.Cap.ROUND);
-                  p.setColor(tint);
-                  float spin = time * 0.36f % 360;
-                  RectF ring = new RectF(camX - ringR, camY - ringR, camX + ringR, camY + ringR);
-                  c.drawArc(ring, spin, 100, false, p);
-                  c.drawArc(ring, spin + 180, 100, false, p);
-          
-                  if (show <= 0) return;
-                  int alpha = (int) (255 * show);
-                  float filled = level * part(time, 700, 2500);
-          
-                  // كرة السائل
-                  float r = 31 * d;
-                  float bx = card.left + 18 * d + r;
-                  float by = card.centerY();
-                  p.setStyle(Paint.Style.FILL);
-                  p.setColor(Color.argb((int) (40 * show), 255, 255, 255));
-                  c.drawCircle(bx, by, r, p);
-          
-                  c.save();
-                  Path ball = new Path();
-                  ball.addCircle(bx, by, r, Path.Direction.CW);
-                  c.clipPath(ball);
-                  float surface = by + r - 2 * r * filled / 100f;
-                  for (int k = 0; k < 2; k++) {
-                      Path wave = new Path();
-                      wave.moveTo(bx - r, by + r);
-                      for (int i = 0; i <= 32; i++) {
-                          float x = bx - r + 2 * r * i / 32f;
-                          float y = surface + (float) Math.sin(i / 32f * 2 * Math.PI + time / (k == 0 ? 210f : 150f) + k * 2.2f) * 3.2f * d;
-                          wave.lineTo(x, y);
-                      }
-                      wave.lineTo(bx + r, by + r);
-                      wave.close();
-                      p.setColor(tint);
-                      p.setAlpha((int) ((k == 0 ? 110 : 220) * show));
-                      c.drawPath(wave, p);
-                  }
-                  // فقاعات صاعدة
-                  p.setColor(Color.WHITE);
-                  for (int i = 0; i < 6; i++) {
-                      float rise = (time / (900f + i * 130) + i * 0.37f) % 1f;
-                      float y = mix(by + r, surface + 4 * d, rise);
-                      float x = bx + (float) Math.sin(i * 2.4f + rise * 4) * r * 0.55f;
-                      if (surface < by + r - 6 * d) {
-                          p.setAlpha((int) (150 * show * (1 - rise)));
-                          c.drawCircle(x, y, (1.2f + i % 3 * 0.7f) * d, p);
-                      }
-                  }
-                  c.restore();
-          
-                  // البرق
-                  float beat = 1 + 0.1f * pulse;
-                  float s = 15 * d * beat;
-                  Path bolt = new Path();
-                  bolt.moveTo(bx + 0.15f * s, by - s);
-                  bolt.lineTo(bx - 0.6f * s, by + 0.15f * s);
-                  bolt.lineTo(bx - 0.05f * s, by + 0.15f * s);
-                  bolt.lineTo(bx - 0.15f * s, by + s);
-                  bolt.lineTo(bx + 0.6f * s, by - 0.15f * s);
-                  bolt.lineTo(bx + 0.05f * s, by - 0.15f * s);
-                  bolt.close();
-                  p.setColor(Color.WHITE);
-                  p.setAlpha(alpha);
-                  p.setShadowLayer(5 * d, 0, 0, Color.argb(alpha / 2, 0, 0, 0));
-                  c.drawPath(bolt, p);
-                  p.clearShadowLayer();
-          
-                  // النسبة والنص
-                  float tx = (bx + r + card.right) / 2;
-                  p.setTextAlign(Paint.Align.CENTER);
-                  p.setTypeface(Typeface.DEFAULT_BOLD);
-                  p.setTextSize(32 * d);
-                  p.setColor(Color.WHITE);
-                  p.setAlpha(alpha);
-                  c.drawText(Math.round(filled) + "%", tx, by + 3 * d, p);
-                  p.setTypeface(Typeface.DEFAULT);
-                  p.setTextSize(13 * d);
-                  p.setColor(tint);
-                  p.setAlpha(alpha);
-                  c.drawText(level >= 100 ? "البطارية ممتلئة" : "جارٍ الشحن", tx, by + 24 * d, p);
-              }
-          }
-          QATRA_END
-          cat > src/DropService.java <<'QATRA_END'
-          package com.qatra.app;
-          
-          import android.accessibilityservice.AccessibilityService;
-          import android.app.KeyguardManager;
-          import android.content.BroadcastReceiver;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.content.IntentFilter;
-          import android.os.BatteryManager;
-          import android.graphics.PixelFormat;
-          import android.graphics.Rect;
-          import android.os.Handler;
-          import android.os.Looper;
-          import android.view.Surface;
-          import android.view.View;
-          import android.view.WindowInsets;
-          import android.view.WindowManager;
-          import android.view.accessibility.AccessibilityEvent;
-          
-          public class DropService extends AccessibilityService {
-              static DropService instance;
-              static String lastError = "";
-              private final Handler main = new Handler(Looper.getMainLooper());
-              private DropView view;
-              private ChargeView charge;
-              private final BroadcastReceiver power = new BroadcastReceiver() {
-                  @Override
-                  public void onReceive(Context context, Intent intent) {
-                      if (Intent.ACTION_POWER_CONNECTED.equals(intent.getAction())) {
-                          main.postDelayed(new Runnable() {
-                              @Override
-                              public void run() {
-                                  showCharge();
-                              }
-                          }, 350);
-                      } else {
-                          removeCharge();
-                      }
-                  }
-              };
-              private boolean listening = false;
-          
-              @Override
-              protected void onServiceConnected() {
-                  instance = this;
-                  if (!listening) {
-                      IntentFilter filter = new IntentFilter(Intent.ACTION_POWER_CONNECTED);
-                      filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
-                      registerReceiver(power, filter);
-                      listening = true;
-                  }
-              }
-          
-              @Override
-              public void onDestroy() {
-                  remove();
-                  removeCharge();
-                  if (listening) {
-                      unregisterReceiver(power);
-                      listening = false;
-                  }
-                  instance = null;
-                  super.onDestroy();
-              }
-          
-              @Override
-              public void onAccessibilityEvent(AccessibilityEvent event) { }
-          
-              @Override
-              public void onInterrupt() { }
-          
-              void show(final Note note) {
-                  main.post(new Runnable() {
-                      @Override
-                      public void run() {
-                          showNow(note);
-                      }
-                  });
-              }
-          
-              private void showNow(Note note) {
-                  KeyguardManager keys = getSystemService(KeyguardManager.class);
-                  if (keys != null && keys.isKeyguardLocked()) return; // لا نكشف الرسائل على شاشة القفل
-                  WindowManager wm = getSystemService(WindowManager.class);
-                  if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return;
-                  removeCharge();
-                  if (view != null) {
-                      view.update(note);
-                      return;
-                  }
-          
-                  view = new DropView(this, note, notch(wm), screenWidth(wm), new Runnable() {
-                      @Override
-                      public void run() {
-                          remove();
-                      }
-                  });
-                  if (!add(wm, view, view.windowHeight(), 0)) view = null;
-              }
-          
-              String showCharge() {
-                  try {
-                      WindowManager wm = getSystemService(WindowManager.class);
-                      if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return "الهاتف ليس بالوضع العمودي";
-                      remove();
-                      removeCharge();
-                      BatteryManager battery = getSystemService(BatteryManager.class);
-                      int level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-                      charge = new ChargeView(this, level, notch(wm), screenWidth(wm), new Runnable() {
-                          @Override
-                          public void run() {
-                              removeCharge();
-                          }
-                      });
-                      // لا تحجب اللمس أثناء حركة الشحن
-                      if (!add(wm, charge, charge.windowHeight(), WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) {
-                          charge = null;
-                          return "تعذر فتح النافذة";
-                      }
-                      return "تم تشغيل الحركة (" + level + "%)";
-                  } catch (Exception e) {
-                      lastError = "شحن: " + e;
-                      return lastError;
-                  }
-              }
-          
-              // مكان الكاميرا يقرأ من الهاتف نفسه
-              private Rect notch(WindowManager wm) {
-                  WindowInsets insets = wm.getMaximumWindowMetrics().getWindowInsets();
-                  if (insets.getDisplayCutout() == null) return null;
-                  Rect r = insets.getDisplayCutout().getBoundingRectTop();
-                  return r.isEmpty() ? null : r;
-              }
-          
-              private int screenWidth(WindowManager wm) {
-                  return wm.getMaximumWindowMetrics().getBounds().width();
-              }
-          
-              private boolean add(WindowManager wm, View v, int height, int extraFlags) {
-                  WindowManager.LayoutParams p = new WindowManager.LayoutParams(
-                          WindowManager.LayoutParams.MATCH_PARENT,
-                          height,
-                          WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                          WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                                  | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                                  | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                                  | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                                  | extraFlags,
-                          PixelFormat.TRANSLUCENT);
-                  p.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
-                  p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-                  p.setFitInsetsTypes(0);
-                  try {
-                      wm.addView(v, p);
-                      return true;
-                  } catch (Exception e) {
-                      lastError = "نافذة: " + e;
-                      return false;
-                  }
-              }
-          
-              private void removeCharge() {
-                  if (charge == null) return;
-                  try {
-                      getSystemService(WindowManager.class).removeView(charge);
-                  } catch (Exception ignored) { }
-                  charge = null;
-              }
-          
-              private void remove() {
-                  if (view == null) return;
-                  try {
-                      getSystemService(WindowManager.class).removeView(view);
-                  } catch (Exception ignored) { }
-                  view = null;
-              }
-          }
-          QATRA_END
-          cat > src/DropView.java <<'QATRA_END'
-          package com.qatra.app;
-          
-          import android.app.ActivityOptions;
-          import android.app.PendingIntent;
-          import android.content.Context;
-          import android.content.Intent;
-          import android.graphics.Bitmap;
-          import android.graphics.BitmapShader;
-          import android.graphics.Canvas;
-          import android.graphics.Color;
-          import android.graphics.LinearGradient;
-          import android.graphics.Matrix;
-          import android.graphics.Paint;
-          import android.graphics.Path;
-          import android.graphics.RectF;
-          import android.graphics.Rect;
-          import android.graphics.Shader;
-          import android.graphics.Typeface;
-          import android.os.Build;
-          import android.os.SystemClock;
-          import android.text.Layout;
-          import android.text.StaticLayout;
-          import android.text.TextDirectionHeuristics;
-          import android.text.TextPaint;
-          import android.text.TextUtils;
-          import android.view.MotionEvent;
-          import android.view.View;
-          
-          final class DropView extends View {
-              private final float d;
-              private final float camX, camY, camR, screen;
-              private final float cardTop, cardH = 108, side = 10;
-              private final Runnable done;
-              private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-              private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
-              private final Paint pic = new Paint(Paint.ANTI_ALIAS_FLAG);
-              private final TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-              private final TextPaint bold = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-              private final TextPaint body = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-              private final RectF card = new RectF();
-              private Note note;
-              private StaticLayout appLine, titleLine, textLines;
-              private float progress = 0;
-              private float downX, downY, dx = 0, dy = 0;
-              private boolean closing = false, dragging = false, moved = false;
-          
-              // حركة واحدة تنتقل من القيم الحالية إلى الهدف خلال مدة محددة
-              private long start, length;
-              private float fromP, toP, fromX, toX, fromY, toY;
-              private boolean leaving = false;
-              private final Runnable tick = new Runnable() {
-                  @Override
-                  public void run() {
-                      float t = Math.min(1, (SystemClock.uptimeMillis() - start) / (float) length);
-                      float ease = 1 - (1 - t) * (1 - t);
-                      progress = mix(fromP, toP, t);
-                      dx = mix(fromX, toX, ease);
-                      dy = mix(fromY, toY, ease);
-                      invalidate();
-                      if (t < 1) postDelayed(this, 16);
-                      else if (leaving) post(done);
-                  }
-              };
-              private final Runnable autoClose = new Runnable() {
-                  @Override
-                  public void run() {
-                      close();
-                  }
-              };
-          
-              DropView(Context c, Note n, Rect notch, int screenWidth, Runnable done) {
-                  super(c);
-                  this.done = done;
-                  d = c.getResources().getDisplayMetrics().density;
-                  screen = screenWidth;
-                  if (notch != null) {
-                      camX = notch.exactCenterX();
-                      camY = notch.top + notch.height() * 0.5f;
-                      camR = Math.min(Math.max(notch.width(), notch.height()) * 0.5f + 4 * d, 30 * d);
-                      cardTop = Math.max(notch.bottom, camY + camR) + 14 * d;
-                  } else {
-                      camX = screen / 2f;
-                      camY = 18 * d;
-                      camR = 15 * d;
-                      cardTop = camY + camR + 14 * d;
-                  }
-                  small.setTextSize(12 * d);
-                  small.setColor(0xB3FFFFFF);
-                  bold.setTextSize(16 * d);
-                  bold.setColor(Color.WHITE);
-                  bold.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-                  body.setTextSize(14 * d);
-                  body.setColor(0xE6FFFFFF);
-                  rim.setStyle(Paint.Style.STROKE);
-                  rim.setStrokeWidth(1.3f * d);
-                  setNote(n);
-              }
-          
-              int windowHeight() {
-                  return (int) (cardTop + (cardH + 24) * d);
-              }
-          
-              private void setNote(Note n) {
-                  note = n;
-                  int w = (int) (screen - (side * 2 + 16 + 56 + 14 + 18) * d);
-                  appLine = line(n.app + " · الآن", small, w, 1);
-                  titleLine = line(n.title, bold, w, 1);
-                  textLines = line(n.text, body, w, 2);
-              }
-          
-              private StaticLayout line(String s, TextPaint p, int w, int max) {
-                  s = s.replace('\n', ' ');
-                  return StaticLayout.Builder.obtain(s, 0, s.length(), p, Math.max(w, 1))
-                          .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                          .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
-                          .setMaxLines(max)
-                          .setEllipsize(TextUtils.TruncateAt.END)
-                          .build();
-              }
-          
-              void update(Note n) {
-                  setNote(n);
-                  if (!dragging) {
-                      if (closing) {
-                          closing = false;
-                          move(1, 0, 0, 500, false);
-                      }
-                      removeCallbacks(autoClose);
-                      postDelayed(autoClose, 5000);
-                  }
-                  invalidate();
-              }
-          
-              @Override
-              protected void onAttachedToWindow() {
-                  super.onAttachedToWindow();
-                  move(1, 0, 0, 850, false);
-                  postDelayed(autoClose, 5500);
-              }
-          
-              @Override
-              protected void onDetachedFromWindow() {
-                  removeCallbacks(autoClose);
-                  removeCallbacks(tick);
-                  super.onDetachedFromWindow();
-              }
-          
-              // الاختفاء التلقائي: ترجع القطرة إلى الكاميرا
-              private void close() {
-                  if (closing) return;
-                  closing = true;
-                  removeCallbacks(autoClose);
-                  move(0, 0, 0, 620, true);
-              }
-          
-              // السحب: تطير البطاقة في اتجاه الإصبع
-              private void fly(float x, float y) {
-                  closing = true;
-                  removeCallbacks(autoClose);
-                  move(progress, x, y, 260, true);
-              }
-          
-              private void move(float p, float x, float y, long time, boolean leave) {
-                  removeCallbacks(tick);
-                  fromP = progress;
-                  toP = p;
-                  fromX = dx;
-                  toX = x;
-                  fromY = dy;
-                  toY = y;
-                  length = time;
-                  leaving = leave;
-                  start = SystemClock.uptimeMillis();
-                  post(tick);
-              }
-          
-              private static float part(float p, float from, float to) {
-                  float t = Math.max(0, Math.min(1, (p - from) / (to - from)));
-                  return t * t * (3 - 2 * t);
-              }
-          
-              private static float mix(float a, float b, float t) {
-                  return a + (b - a) * t;
-              }
-          
-              @Override
-              protected void onDraw(Canvas c) {
-                  float bud = part(progress, 0f, 0.2f);    // تظهر القطرة
-                  float fall = part(progress, 0.12f, 0.55f); // تنزل
-                  float open = part(progress, 0.4f, 0.9f);   // تنفتح
-                  float words = part(progress, 0.75f, 1f);   // يظهر النص
-                  if (bud <= 0) return;
-          
-                  // ارتداد خفيف عند الانفتاح
-                  float spring = (float) Math.sin(open * Math.PI) * 0.025f;
-          
-                  float dropR = camR * 0.9f;
-                  float fullW = screen - side * 2 * d;
-                  float w = mix(dropR * 2, fullW, open) * (1 + spring);
-                  float h = mix(dropR * 2, cardH * d, open);
-                  float top = mix(camY - dropR, cardTop, fall);
-                  float cx = mix(camX, screen / 2f, open);
-                  card.set(cx - w / 2, top, cx + w / 2, top + h);
-                  float corner = mix(dropR, 34 * d, open);
-          
-                  Path shape = new Path();
-                  shape.addRoundRect(card, corner, corner, Path.Direction.CW);
-          
-                  // أثناء السحب تنفصل البطاقة عن الكاميرا وتتبع الإصبع
-                  boolean free = Math.abs(dx) > 3 * d || dy < -3 * d;
-                  int layer = c.save();
-                  if (free) {
-                      float gone = Math.max(Math.abs(dx) / screen, -dy / Math.max(1, card.bottom));
-                      int a = (int) (255 * Math.max(0, 1 - gone));
-                      layer = c.saveLayerAlpha(0, 0, getWidth(), getHeight(), a);
-                      c.translate(dx, dy);
-                  }
-          
-                  Path head = new Path();
-                  head.addCircle(camX, camY, camR * bud, Path.Direction.CW);
-                  if (!free) shape.op(head, Path.Op.UNION);
-          
-                  // العنق السائل بين الكاميرا والبطاقة
-                  float y1 = camY + camR * 0.55f;
-                  float y2 = card.top + 2 * d;
-                  if (!free && y2 > y1) {
-                      float a = camR * 0.8f * bud;
-                      float waist = camR * mix(0.75f, 0.42f, fall) * bud;
-                      float b = Math.min(camR * mix(0.9f, 1.55f, open), w / 2);
-                      float mid = (y1 + y2) / 2;
-                      Path neck = new Path();
-                      neck.moveTo(camX - a, y1);
-                      neck.cubicTo(camX - waist, mid, camX - waist, y2, camX - b, y2);
-                      neck.lineTo(camX - b, y2 + 4 * d);
-                      neck.lineTo(camX + b, y2 + 4 * d);
-                      neck.lineTo(camX + b, y2);
-                      neck.cubicTo(camX + waist, y2, camX + waist, mid, camX + a, y1);
-                      neck.close();
-                      shape.op(neck, Path.Op.UNION);
-                  }
-          
-                  // زجاج داكن
-                  fill.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
-                          new int[]{0xF2525070, 0xF22A2440, 0xF24A3348}, null, Shader.TileMode.CLAMP));
-                  fill.setShadowLayer(14 * d, 0, 6 * d, 0x66000000);
-                  c.drawPath(shape, fill);
-          
-                  // حافة لامعة
-                  rim.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
-                          new int[]{0xCCE9E4FF, 0x33FFFFFF, 0x33FFFFFF, 0xAAFFC9A8},
-                          new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP));
-                  c.drawPath(shape, rim);
-          
-                  // حلقة حول الكاميرا
-                  Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-                  ring.setStyle(Paint.Style.STROKE);
-                  ring.setStrokeWidth(2 * d);
-                  ring.setColor(Color.argb((int) (150 * bud), 255, 255, 255));
-                  if (!free) c.drawCircle(camX, camY, camR * 0.78f * bud, ring);
-          
-                  if (words <= 0) {
-                      c.restoreToCount(layer);
-                      return;
-                  }
-                  int alpha = (int) (255 * words);
-                  c.save();
-                  c.clipRect(card);
-                  c.translate(0, (1 - words) * 8 * d);
-          
-                  // الصورة على اليسار كما في التصميم
-                  float r = 28 * d;
-                  float px = card.left + 16 * d + r;
-                  float py = card.centerY();
-                  pic.setAlpha(alpha);
-                  if (note.picture != null) {
-                      Bitmap bm = note.picture;
-                      BitmapShader bs = new BitmapShader(bm, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                      Matrix m = new Matrix();
-                      m.setScale(2 * r / bm.getWidth(), 2 * r / bm.getHeight());
-                      m.postTranslate(px - r, py - r);
-                      bs.setLocalMatrix(m);
-                      pic.setShader(bs);
-                      c.drawCircle(px, py, r, pic);
-                  } else {
-                      pic.setShader(null);
-                      pic.setColor(0xFF5B6CFF);
-                      pic.setAlpha(alpha);
-                      c.drawCircle(px, py, r, pic);
-                      Paint letter = new Paint(Paint.ANTI_ALIAS_FLAG);
-                      letter.setColor(Color.WHITE);
-                      letter.setAlpha(alpha);
-                      letter.setTextSize(24 * d);
-                      letter.setTextAlign(Paint.Align.CENTER);
-                      String first = note.title.isEmpty() ? "•" : note.title.substring(0, note.title.offsetByCodePoints(0, 1));
-                      c.drawText(first, px, py + 8 * d, letter);
-                  }
-          
-                  small.setAlpha((int) (179 * words));
-                  bold.setAlpha(alpha);
-                  body.setAlpha((int) (230 * words));
-                  float tx = px + r + 14 * d;
-                  float total = appLine.getHeight() + titleLine.getHeight() + textLines.getHeight();
-                  c.translate(tx, card.centerY() - total / 2);
-                  appLine.draw(c);
-                  c.translate(0, appLine.getHeight());
-                  titleLine.draw(c);
-                  c.translate(0, titleLine.getHeight());
-                  textLines.draw(c);
-                  c.restore();
-                  c.restoreToCount(layer);
-              }
-          
-              @Override
-              public boolean onTouchEvent(MotionEvent e) {
-                  float x = e.getRawX(), y = e.getRawY();
-                  int action = e.getActionMasked();
-                  if (action == MotionEvent.ACTION_DOWN) {
-                      if (closing || !card.contains(e.getX(), e.getY())) return false;
-                      downX = x;
-                      downY = y;
-                      dragging = true;
-                      moved = false;
-                      removeCallbacks(autoClose);
-                      removeCallbacks(tick);
-                      progress = 1;
-                      invalidate();
-                      return true;
-                  }
-                  if (!dragging) return false;
-                  float mx = x - downX, my = y - downY;
-                  if (Math.abs(mx) > 10 * d || Math.abs(my) > 10 * d) moved = true;
-                  if (action == MotionEvent.ACTION_MOVE && moved) {
-                      // اتجاه واحد في كل سحبة: جانبي أو إلى الأعلى
-                      boolean sideways = Math.abs(mx) > Math.abs(my);
-                      dx = sideways ? mx : 0;
-                      dy = sideways ? 0 : Math.min(0, my);
-                      invalidate();
-                  }
-                  if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                      dragging = false;
-                      if (action == MotionEvent.ACTION_UP && !moved) {
-                          open();
-                          close();
-                      } else if (Math.abs(dx) > 70 * d) {
-                          fly(Math.signum(dx) * screen, 0);
-                      } else if (dy < -30 * d) {
-                          fly(0, -card.bottom);
-                      } else {
-                          move(1, 0, 0, 220, false);
-                          postDelayed(autoClose, 4000);
-                      }
-                  }
-                  return true;
-              }
-          
-              private void open() {
-                  try {
-                      if (note.open != null) {
-                          ActivityOptions options = ActivityOptions.makeBasic();
-                          if (Build.VERSION.SDK_INT >= 34) {
-                              options.setPendingIntentBackgroundActivityStartMode(
-                                      ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-                          }
-                          note.open.send(getContext(), 0, null, null, null, null, options.toBundle());
-                          return;
-                      }
-                  } catch (PendingIntent.CanceledException ignored) { }
-                  Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(note.pkg);
-                  if (launch != null) {
-                      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                      getContext().startActivity(launch);
-                  }
-              }
-          }
-          QATRA_END
-          cat > src/Listener.java <<'QATRA_END'
-          package com.qatra.app;
-          
-          import android.app.Notification;
-          import android.content.SharedPreferences;
-          import android.content.pm.PackageManager;
-          import android.graphics.Bitmap;
-          import android.graphics.Canvas;
-          import android.graphics.drawable.Drawable;
-          import android.graphics.drawable.Icon;
-          import android.service.notification.NotificationListenerService;
-          import android.service.notification.StatusBarNotification;
-          
-          import java.util.HashMap;
-          import java.util.HashSet;
-          import java.util.Set;
-          
-          public class Listener extends NotificationListenerService {
-              private final HashMap<String, String> shown = new HashMap<>();
-          
-              @Override
-              public void onNotificationRemoved(StatusBarNotification sbn) {
-                  if (sbn != null) shown.remove(sbn.getKey());
-              }
-          
-              @Override
-              public void onNotificationPosted(StatusBarNotification sbn) {
-                  if (sbn == null || sbn.isOngoing() || getPackageName().equals(sbn.getPackageName())) return;
-                  Notification n = sbn.getNotification();
-                  if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
-                  CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE);
-                  CharSequence x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
-                  if (t == null && x == null) return;
-                  String title = t == null ? "" : t.toString();
-                  String text = x == null ? "" : x.toString();
-          
-                  // لا نعرض إشعاراً قديماً أعاد التطبيق إرساله
-                  String sign = title + "|" + text + "|" + n.when;
-                  if (sign.equals(shown.get(sbn.getKey()))) return;
-                  shown.put(sbn.getKey(), sign);
-                  remember(sbn.getPackageName());
-          
-                  DropService drop = DropService.instance;
-                  if (drop == null) return;
-                  drop.show(new Note(sbn.getPackageName(), appName(sbn.getPackageName()), title, text, picture(n, sbn.getPackageName()), n.contentIntent));
-              }
-          
-              private void remember(String pkg) {
-                  SharedPreferences prefs = getSharedPreferences("qatra", MODE_PRIVATE);
-                  Set<String> apps = new HashSet<>(prefs.getStringSet("apps", new HashSet<String>()));
-                  if (apps.add(pkg)) prefs.edit().putStringSet("apps", apps).apply();
-              }
-          
-              private String appName(String pkg) {
-                  try {
-                      PackageManager pm = getPackageManager();
-                      return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
-                  } catch (Exception e) {
-                      return "إشعار";
-                  }
-              }
-          
-              private Bitmap picture(Notification n, String pkg) {
-                  try {
-                      Icon icon = n.getLargeIcon();
-                      Drawable d = icon != null ? icon.loadDrawable(this) : getPackageManager().getApplicationIcon(pkg);
-                      if (d == null) return null;
-                      Bitmap b = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888);
-                      d.setBounds(0, 0, 160, 160);
-                      d.draw(new Canvas(b));
-                      return b;
-                  } catch (Exception e) {
-                      return null;
-                  }
-              }
-          }
-          QATRA_END
-          cat > src/MainActivity.java <<'QATRA_END'
-          package com.qatra.app;
-          
-          import android.app.Activity;
-          import android.content.Intent;
-          import android.os.Bundle;
-          import android.widget.Toast;
-          
-          public class MainActivity extends Activity {
-              @Override
-              protected void onCreate(Bundle saved) {
-                  super.onCreate(saved);
-                  setContentView(new OrbitView(this, new OrbitView.Pick() {
-                      @Override
-                      public void on(int index) {
-                          if (index == 0) {
-                              startActivity(new Intent(MainActivity.this, NotifActivity.class));
-                          } else {
-                              Toast.makeText(MainActivity.this, "قريباً", Toast.LENGTH_SHORT).show();
-                          }
-                      }
-                  }));
-              }
-          }
-          QATRA_END
-          cat > src/Note.java <<'QATRA_END'
-          package com.qatra.app;
-          
-          import android.app.PendingIntent;
-          import android.graphics.Bitmap;
-          
-          final class Note {
-              final String pkg, app, title, text;
-              final Bitmap picture;
-              final PendingIntent open;
-          
-              Note(String pkg, String app, String title, String text, Bitmap picture, PendingIntent open) {
-                  this.pkg = pkg;
-                  this.app = app;
-                  this.title = title;
-                  this.text = text;
-                  this.picture = picture;
-                  this.open = open;
-              }
-          }
-          QATRA_END
-          cat > src/NotifActivity.java <<'QATRA_END'
-          package com.qatra.app;
-          
-          import android.app.Activity;
-          import android.content.ComponentName;
-          import android.content.Intent;
-          import android.content.pm.PackageManager;
-          import android.content.res.ColorStateList;
-          import android.graphics.drawable.RippleDrawable;
-          import android.graphics.Color;
-          import android.graphics.Typeface;
-          import android.graphics.drawable.GradientDrawable;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.provider.Settings;
-          import android.view.Gravity;
-          import android.view.View;
-          import android.widget.ImageView;
-          import android.widget.LinearLayout;
-          import android.widget.ScrollView;
-          import android.widget.TextView;
-          import android.widget.Toast;
-          
-          import java.util.HashSet;
-          import java.util.Set;
-          
-          public class NotifActivity extends Activity {
-              private TextView access, notes, state;
-              private LinearLayout apps;
-              private float d;
-          
-              @Override
-              protected void onCreate(Bundle saved) {
-                  super.onCreate(saved);
-                  d = getResources().getDisplayMetrics().density;
-          
-                  LinearLayout box = new LinearLayout(this);
-                  box.setOrientation(LinearLayout.VERTICAL);
-                  box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-                  box.setPadding(dp(22), dp(48), dp(22), dp(32));
-          
-                  ImageView logo = new ImageView(this);
-                  try {
-                      logo.setImageDrawable(getPackageManager().getApplicationIcon(getPackageName()));
-                  } catch (PackageManager.NameNotFoundException ignored) { }
-                  LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(96), dp(96));
-                  size.gravity = Gravity.CENTER_HORIZONTAL;
-                  box.addView(logo, size);
-          
-                  TextView title = text("FLUX", 40);
-                  title.setTypeface(Typeface.DEFAULT_BOLD);
-                  box.addView(title);
-                  TextView sub = text("إشعاراتك تخرج من الكاميرا", 16);
-                  sub.setAlpha(0.7f);
-                  box.addView(sub);
-          
-                  access = button(box, new View.OnClickListener() {
-                      @Override
-                      public void onClick(View v) {
-                          startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                      }
-                  });
-                  notes = button(box, new View.OnClickListener() {
-                      @Override
-                      public void onClick(View v) {
-                          startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-                      }
-                  });
-                  button(box, new View.OnClickListener() {
-                      @Override
-                      public void onClick(View v) {
-                          if (DropService.instance == null) {
-                              Toast.makeText(NotifActivity.this, "فعّل إمكانية الوصول أولاً", Toast.LENGTH_LONG).show();
-                              return;
-                          }
-                          DropService.instance.show(new Note(getPackageName(), "الرسائل", "إميلي",
-                                  "نعم، كان المخبز الصغير عند الناصية. هل تأتي معنا يوم السبت؟", null, null));
-                      }
-                  }).setText("✨  تجربة إشعار");
-                  button(box, new View.OnClickListener() {
-                      @Override
-                      public void onClick(View v) {
-                          if (DropService.instance == null) {
-                              Toast.makeText(NotifActivity.this, "فعّل إمكانية الوصول أولاً", Toast.LENGTH_LONG).show();
-                              return;
-                          }
-                          state.setText(DropService.instance.showCharge());
-                          state.postDelayed(new Runnable() {
-                              @Override
-                              public void run() {
-                                  state.setText(report());
-                              }
-                          }, 1500);
-                      }
-                  }).setText("⚡  تجربة الشحن");
-                  button(box, new View.OnClickListener() {
-                      @Override
-                      public void onClick(View v) {
-                          startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                  Uri.parse("package:" + getPackageName())));
-                      }
-                  }).setText("الإذن رمادي؟ افتح معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة");
-          
-                  apps = new LinearLayout(this);
-                  apps.setOrientation(LinearLayout.VERTICAL);
-                  box.addView(apps);
-          
-                  state = text("", 13);
-                  state.setPadding(0, dp(18), 0, 0);
-                  box.addView(state);
-          
-                  ScrollView scroll = new ScrollView(this);
-                  scroll.setFillViewport(true);
-                  scroll.setFitsSystemWindows(true);
-                  scroll.addView(box);
-                  scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                          new int[]{0xFF6A1B9A, 0xFF2E1A8F, 0xFF140F33}));
-                  setContentView(scroll);
-              }
-          
-              @Override
-              protected void onResume() {
-                  super.onResume();
-                  access.setText((enabled("enabled_accessibility_services", DropService.class) ? "✅" : "①")
-                          + "  إمكانية الوصول (للرسم حول الكاميرا)");
-                  notes.setText((enabled("enabled_notification_listeners", Listener.class) ? "✅" : "②")
-                          + "  قراءة الإشعارات");
-                  state.setText(report());
-                  listApps();
-              }
-          
-              // لا يسمح أندرويد لتطبيق بإيقاف منبثقات غيره، فنختصر الطريق إلى إعدادها
-              private void listApps() {
-                  apps.removeAllViews();
-                  Set<String> seen = getSharedPreferences("qatra", MODE_PRIVATE).getStringSet("apps", new HashSet<String>());
-                  if (seen.isEmpty()) return;
-                  TextView head = text("أوقف المنبثقة القديمة: اضغط التطبيق", 16);
-                  head.setPadding(0, dp(26), 0, 0);
-                  apps.addView(head);
-                  PackageManager pm = getPackageManager();
-                  for (final String pkg : seen) {
-                      try {
-                          String name = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
-                          button(apps, new View.OnClickListener() {
-                              @Override
-                              public void onClick(View v) {
-                                  startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                          .putExtra(Settings.EXTRA_APP_PACKAGE, pkg));
-                              }
-                          }).setText(name);
-                      } catch (PackageManager.NameNotFoundException ignored) { }
-                  }
-              }
-          
-              private String report() {
-                  return "النسخة 8 • الخدمة: " + (DropService.instance != null ? "متصلة ✅" : "غير متصلة ❌")
-                          + (ChargeView.frames == 0 ? "" : "\nآخر شحن: " + ChargeView.frames + " إطار، " + ChargeView.reached + " ms")
-                          + (DropService.lastError.isEmpty() ? "" : "\n" + DropService.lastError);
-              }
-          
-              private boolean enabled(String key, Class<?> service) {
-                  String all = Settings.Secure.getString(getContentResolver(), key);
-                  if (all == null) return false;
-                  ComponentName me = new ComponentName(this, service);
-                  for (String one : all.split(":")) {
-                      if (me.equals(ComponentName.unflattenFromString(one))) return true;
-                  }
-                  return false;
-              }
-          
-              private TextView text(String s, int size) {
-                  TextView t = new TextView(this);
-                  t.setText(s);
-                  t.setTextSize(size);
-                  t.setTextColor(Color.WHITE);
-                  t.setGravity(Gravity.CENTER);
-                  return t;
-              }
-          
-              private TextView button(LinearLayout box, View.OnClickListener click) {
-                  TextView b = text("", 16);
-                  GradientDrawable glass = new GradientDrawable();
-                  glass.setColor(0x26FFFFFF);
-                  glass.setCornerRadius(dp(26));
-                  glass.setStroke(dp(1), 0x55FFFFFF);
-                  b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), glass, null));
-                  b.setPadding(dp(18), dp(18), dp(18), dp(18));
-                  b.setOnClickListener(click);
-                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                  p.topMargin = dp(18);
-                  box.addView(b, p);
-                  return b;
-              }
-          
-              private int dp(int v) {
-                  return (int) (v * d);
-              }
-          }
-          QATRA_END
-          cat > src/OrbitView.java <<'QATRA_END'
-          package com.qatra.app;
-          
-          import android.content.Context;
-          import android.graphics.Canvas;
-          import android.graphics.DashPathEffect;
-          import android.graphics.LinearGradient;
-          import android.graphics.Paint;
-          import android.graphics.Path;
-          import android.graphics.RadialGradient;
-          import android.graphics.RectF;
-          import android.graphics.Shader;
-          import android.graphics.Typeface;
-          import android.view.MotionEvent;
-          import android.view.View;
-          
-          // الواجهة الرئيسية: أيقونات تدور على مدار حول النقطة البيضاء
-          final class OrbitView extends View {
-              interface Pick {
-                  void on(int index);
-              }
-          
-              private static final String[] NAMES = {"الإشعارات", "التأثيرات", "الودجات", "النظام", "قريباً"};
-              private static final int N = 5;
-              private static final float STEP = (float) (2 * Math.PI / N);
-              private static final int[] ARMS = {0xFF5CF2FF, 0xFFB28CFF, 0xFFFF6FC0};
-          
-              private final float d;
-              private final Pick pick;
-              private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-              private final RectF box = new RectF();
-              private final Path path = new Path();
-              private final float[] ang = new float[N];
-              private final float[] px = new float[N];
-              private final float[] py = new float[N];
-              private float target = 0, vel = 0, spin = 0;
-              private float cx, cy, ring, bubble;
-              private boolean dragging = false, moved = false;
-              private float lastAngle, downX, downY;
-              private int leader = 0;
-              private Shader back, glow;
-          
-              private final Runnable tick = new Runnable() {
-                  @Override
-                  public void run() {
-                      step();
-                      invalidate();
-                      postDelayed(this, 16);
-                  }
-              };
-          
-              OrbitView(Context c, Pick pick) {
-                  super(c);
-                  this.pick = pick;
-                  d = c.getResources().getDisplayMetrics().density;
-              }
-          
-              @Override
-              protected void onAttachedToWindow() {
-                  super.onAttachedToWindow();
-                  removeCallbacks(tick);
-                  post(tick);
-              }
-          
-              @Override
-              protected void onDetachedFromWindow() {
-                  removeCallbacks(tick);
-                  super.onDetachedFromWindow();
-              }
-          
-              @Override
-              protected void onWindowVisibilityChanged(int visibility) {
-                  super.onWindowVisibilityChanged(visibility);
-                  removeCallbacks(tick);
-                  if (visibility == View.VISIBLE) post(tick);
-              }
-          
-              @Override
-              protected void onSizeChanged(int w, int h, int ow, int oh) {
-                  cx = w / 2f;
-                  cy = h * 0.52f;
-                  ring = Math.min(w * 0.34f, h * 0.26f);
-                  bubble = ring * 0.3f;
-                  back = new LinearGradient(0, 0, w, h, new int[]{0xFF3A1B7A, 0xFF150F3A, 0xFF06050F},
-                          new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
-                  glow = new RadialGradient(cx, cy, ring * 0.95f, 0x807A4DFF, 0x007A4DFF, Shader.TileMode.CLAMP);
-              }
-          
-              private void step() {
-                  spin += 0.012f;
-                  if (dragging) {
-                      vel *= 0.85f;
-                  } else {
-                      target += vel;
-                      vel *= 0.94f;
-                      if (Math.abs(vel) < 0.0005f) vel = 0;
-                      if (Math.abs(vel) < 0.01f) {
-                          // تستقر أقرب أيقونة في أعلى المدار
-                          float rest = Math.round(target / STEP) * STEP;
-                          target += (rest - target) * 0.12f;
-                      }
-                  }
-                  for (int i = 0; i < N; i++) {
-                      // القائدة (التي أمسكتها) تتحرك أولاً وتتبعها الباقيات بتأخر
-                      int dist = Math.abs(i - leader);
-                      dist = Math.min(dist, N - dist);
-                      float k = 0.36f - 0.07f * dist;
-                      ang[i] += (target - ang[i]) * k;
-                  }
-              }
-          
-              private void text(Canvas c, String s, float x, float y, float size, int color, boolean bold) {
-                  p.setStyle(Paint.Style.FILL);
-                  p.setShader(null);
-                  p.setTextAlign(Paint.Align.CENTER);
-                  p.setTextSize(size * d);
-                  p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-                  p.setColor(color);
-                  c.drawText(s, x, y, p);
-              }
-          
-              @Override
-              protected void onDraw(Canvas c) {
-                  if (back == null) return;
-                  int w = getWidth(), h = getHeight();
-                  p.setStyle(Paint.Style.FILL);
-                  p.setShader(back);
-                  c.drawRect(0, 0, w, h, p);
-                  p.setShader(glow);
-                  c.drawCircle(cx, cy, ring * 0.95f, p);
-                  p.setShader(null);
-          
-                  text(c, "FLUX", w / 2f, 88 * d, 34, 0xFFFFFFFF, true);
-                  text(c, "حوّل هاتفك كما تريد", w / 2f, 118 * d, 16, 0x99FFFFFF, false);
-          
-                  p.setStyle(Paint.Style.STROKE);
-                  p.setStrokeWidth(2 * d);
-                  p.setColor(0x595CF2FF);
-                  c.drawCircle(cx, cy, ring, p);
-                  p.setColor(0x40B28CFF);
-                  c.drawCircle(cx, cy, ring * 0.62f, p);
-          
-                  // مركز المدار: دوامة صغيرة تدور حول النقطة البيضاء
-                  float k = ring * 0.5f / 98f;
-                  p.setStyle(Paint.Style.FILL);
-                  for (int arm = 0; arm < 5; arm++) {
-                      for (int i = 2; i < 18; i++) {
-                          float t = i / 17f;
-                          float a = arm * STEP + t * 2.8f + spin;
-                          float r = (14 + 84 * t) * k;
-                          int alpha = (int) (255 * (1 - t * 0.45f));
-                          p.setColor((ARMS[arm % 3] & 0x00FFFFFF) | (alpha << 24));
-                          c.drawCircle(cx + r * (float) Math.cos(a), cy + r * (float) Math.sin(a), (8 * (1 - t) + 2) * k, p);
-                      }
-                  }
-                  p.setColor(0x40FFFFFF);
-                  c.drawCircle(cx, cy, 26 * k, p);
-                  p.setColor(0xFFFFFFFF);
-                  c.drawCircle(cx, cy, 13 * k, p);
-          
-                  // الأيقونات على المدار
-                  for (int i = 0; i < N; i++) {
-                      float a = (float) (-Math.PI / 2) + i * STEP + ang[i];
-                      px[i] = cx + ring * (float) Math.cos(a);
-                      py[i] = cy + ring * (float) Math.sin(a);
-                  }
-                  for (int i = 0; i < N; i++) {
-                      float a = (float) (-Math.PI / 2) + i * STEP + ang[i];
-                      float near = ((float) Math.cos(a + Math.PI / 2) + 1) / 2f; // 1 عند الأعلى
-                      float r = bubble * (0.86f + 0.22f * near);
-                      drawItem(c, i, px[i], py[i], r, near);
-                  }
-                  text(c, "اسحب لتدوّر الأيقونات • اضغط لتفتح", w / 2f, h - 64 * d, 14, 0x80FFFFFF, false);
-              }
-          
-              private void drawItem(Canvas c, int i, float x, float y, float r, float near) {
-                  float k = r / 46f;
-                  p.setPathEffect(null);
-                  if (i == N - 1) {
-                      p.setStyle(Paint.Style.STROKE);
-                      p.setStrokeWidth(2 * d);
-                      p.setColor(0x66FFFFFF);
-                      p.setPathEffect(new DashPathEffect(new float[]{8 * d, 8 * d}, 0));
-                      c.drawCircle(x, y, r, p);
-                      p.setPathEffect(null);
-                      p.setStrokeWidth(5 * k);
-                      p.setStrokeCap(Paint.Cap.ROUND);
-                      p.setColor(0xB3FFFFFF);
-                      c.drawLine(x - 16 * k, y, x + 16 * k, y, p);
-                      c.drawLine(x, y - 16 * k, x, y + 16 * k, p);
-                  } else {
-                      p.setStyle(Paint.Style.FILL);
-                      p.setColor(0x2EFFFFFF);
-                      c.drawCircle(x, y, r, p);
-                      p.setStyle(Paint.Style.STROKE);
-                      p.setStrokeWidth((near > 0.92f ? 3.5f : 1.5f) * d);
-                      p.setColor(near > 0.92f ? 0xFF9B7BFF : (i == 0 ? 0xAAB28CFF : 0x55FFFFFF));
-                      c.drawCircle(x, y, r, p);
-                      p.setStyle(Paint.Style.FILL);
-                      if (i == 0) notif(c, x, y, k);
-                      else if (i == 1) effects(c, x, y, k);
-                      else if (i == 2) widgets(c, x, y, k);
-                      else gear(c, x, y, k);
-                  }
-                  int alpha = (int) (255 * (0.55f + 0.45f * near));
-                  text(c, NAMES[i], x, y + r + 22 * d, 15, (alpha << 24) | 0x00FFFFFF, near > 0.92f);
-              }
-          
-              private void round(Canvas c, float l, float t, float r, float b, float rad, int color) {
-                  box.set(l, t, r, b);
-                  p.setColor(color);
-                  c.drawRoundRect(box, rad, rad, p);
-              }
-          
-              private void notif(Canvas c, float x, float y, float k) {
-                  round(c, x - 26 * k, y - 2 * k, x + 26 * k, y + 24 * k, 11 * k, 0xFFEDE8FF);
-                  round(c, x - 6 * k, y - 12 * k, x + 6 * k, y + 2 * k, 3 * k, 0xFFEDE8FF);
-                  p.setColor(0xFFEDE8FF);
-                  c.drawCircle(x, y - 17 * k, 12 * k, p);
-                  p.setColor(0xFF0A0814);
-                  c.drawCircle(x, y - 17 * k, 7.5f * k, p);
-                  p.setColor(0xFF8FA2FF);
-                  c.drawCircle(x + 2.5f * k, y - 19.5f * k, 2 * k, p);
-                  p.setColor(0xFF7B4DFF);
-                  c.drawCircle(x - 15 * k, y + 11 * k, 5.5f * k, p);
-                  round(c, x - 7 * k, y + 5 * k, x + 19 * k, y + 10 * k, 2.5f * k, 0xFF4A3C9E);
-                  round(c, x - 7 * k, y + 13 * k, x + 11 * k, y + 17.5f * k, 2.2f * k, 0xFF8478C8);
-              }
-          
-              private void star(Canvas c, float x, float y, float r, int color) {
-                  float q = r * 0.28f;
-                  path.reset();
-                  path.moveTo(x, y - r);
-                  path.cubicTo(x + q, y - q, x + q, y - q, x + r, y);
-                  path.cubicTo(x + q, y + q, x + q, y + q, x, y + r);
-                  path.cubicTo(x - q, y + q, x - q, y + q, x - r, y);
-                  path.cubicTo(x - q, y - q, x - q, y - q, x, y - r);
-                  path.close();
-                  p.setColor(color);
-                  c.drawPath(path, p);
-              }
-          
-              private void effects(Canvas c, float x, float y, float k) {
-                  star(c, x - 4 * k, y + 4 * k, 26 * k, 0xFFEDE8FF);
-                  star(c, x + 20 * k, y - 22 * k, 11 * k, 0xFFFFD6F1);
-                  star(c, x + 24 * k, y + 22 * k, 7 * k, 0xFF7CF7E0);
-              }
-          
-              private void widgets(Canvas c, float x, float y, float k) {
-                  round(c, x - 28 * k, y - 28 * k, x - 4 * k, y - 4 * k, 8 * k, 0xFF7CF7E0);
-                  round(c, x + 4 * k, y - 28 * k, x + 28 * k, y - 4 * k, 8 * k, 0xDDFFFFFF);
-                  round(c, x - 28 * k, y + 4 * k, x - 4 * k, y + 28 * k, 8 * k, 0xDDFFFFFF);
-                  p.setColor(0xFFFF8AD8);
-                  c.drawCircle(x + 16 * k, y + 16 * k, 12 * k, p);
-              }
-          
-              private void gear(Canvas c, float x, float y, float k) {
-                  p.setStyle(Paint.Style.STROKE);
-                  p.setColor(0xFFFFD27A);
-                  p.setStrokeWidth(13 * k);
-                  p.setPathEffect(new DashPathEffect(new float[]{9.1f * k, 8.9f * k}, 0));
-                  c.drawCircle(x, y, 22 * k, p);
-                  p.setPathEffect(null);
-                  p.setStrokeWidth(9 * k);
-                  c.drawCircle(x, y, 17 * k, p);
-                  p.setStyle(Paint.Style.FILL);
-                  c.drawCircle(x, y, 6 * k, p);
-              }
-          
-              private int hit(float x, float y) {
-                  for (int i = 0; i < N; i++) {
-                      if (Math.hypot(x - px[i], y - py[i]) < bubble * 1.15f) return i;
-                  }
-                  return -1;
-              }
-          
-              @Override
-              public boolean onTouchEvent(MotionEvent e) {
-                  float x = e.getX(), y = e.getY();
-                  float a = (float) Math.atan2(y - cy, x - cx);
-                  switch (e.getActionMasked()) {
-                      case MotionEvent.ACTION_DOWN: {
-                          dragging = true;
-                          moved = false;
-                          downX = x;
-                          downY = y;
-                          vel = 0;
-                          lastAngle = a;
-                          float best = Float.MAX_VALUE;
-                          for (int i = 0; i < N; i++) {
-                              float dd = (float) Math.hypot(x - px[i], y - py[i]);
-                              if (dd < best) {
-                                  best = dd;
-                                  leader = i;
-                              }
-                          }
-                          return true;
-                      }
-                      case MotionEvent.ACTION_MOVE: {
-                          float da = a - lastAngle;
-                          if (da > Math.PI) da -= 2 * Math.PI;
-                          if (da < -Math.PI) da += 2 * Math.PI;
-                          target += da;
-                          vel = vel * 0.5f + da * 0.5f;
-                          lastAngle = a;
-                          if (Math.hypot(x - downX, y - downY) > 12 * d) moved = true;
-                          return true;
-                      }
-                      case MotionEvent.ACTION_UP: {
-                          dragging = false;
-                          if (!moved) {
-                              int index = hit(x, y);
-                              if (index >= 0) {
-                                  vel = 0;
-                                  pick.on(index);
-                              }
-                          }
-                          return true;
-                      }
-                      case MotionEvent.ACTION_CANCEL:
-                          dragging = false;
-                          return true;
-                  }
-                  return true;
-              }
-          }
-          QATRA_END
+          base64 -d <<'QATRA_B64' | tar xJ
+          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
+          QATRA_B64
       - name: Build APK
         env:
           GH_TOKEN: ${{ github.token }}
