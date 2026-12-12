@@ -434,6 +434,13 @@ jobs:
           qDm4ReDhBcp6Nc3ujd1LeYtk7oJyMteRDzmPpXqe3Y8s2F7KCEaS8pynnAyfwj3GSC6ahgpESPkQ+z/gDAQ/Pa7F04Fbjg4eqB/j9DSxcM1V9e
           0Iqr92BKZWLsp6j3WJkff0d8EuEr/RAib+nLt4EUL2zF7whCBnNQyxHjXhzWa+AAAAALLeY4RPszwOAAHqiwKA0A8/ZgfoscRn+wIAAAAABFla
           QATRA_B64
+      - name: Save sources to repo
+        run: |
+          git config user.name qatra-bot
+          git config user.email qatra-bot@users.noreply.github.com
+          git add src res AndroidManifest.xml gen_icon.py
+          git commit -m "Add sources" || echo "nothing to commit"
+          git push || echo "push skipped"
       - name: Build APK
         env:
           GH_TOKEN: ${{ github.token }}
