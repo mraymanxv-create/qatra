@@ -50,7 +50,7 @@ public class WidgetConfigActivity extends Activity {
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         box.setPadding(dp(20), dp(36), dp(20), dp(28));
 
-        TextView title = label("إعدادات الساعة  •  نسخة 21", 28);
+        TextView title = label("إعدادات الساعة  •  نسخة 22", 28);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         box.addView(title);
 

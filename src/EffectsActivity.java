@@ -78,13 +78,6 @@ public class EffectsActivity extends Activity {
                 if (ready()) DropService.instance.testCall();
             }
         }, 190);
-        card("fx_timer", Art.timer(pw, dp(190), d), new Runnable() {
-            @Override
-            public void run() {
-                if (ready()) DropService.instance.startTimer(10000);
-            }
-        }, 190);
-        timerChips();
 
         TextView note = text("إذا لم تظهر التأثيرات: أوقف إمكانية الوصول لـ FLUX ثم شغّلها من جديد.", 13);
         note.setAlpha(0.55f);
@@ -172,38 +165,6 @@ public class EffectsActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(heightDp));
         lp.topMargin = dp(18);
         box.addView(f, lp);
-    }
-
-    // أزرار مدة المؤقّت
-    private void timerChips() {
-        LinearLayout row = new LinearLayout(this);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        row.setGravity(Gravity.CENTER);
-        final int[] mins = {1, 5, 10, 15, 30};
-        for (int k = 0; k <= mins.length; k++) {
-            final int m = k < mins.length ? mins[k] : 0;
-            TextView t = text(m == 0 ? "■" : String.valueOf(m), 17);
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(m == 0 ? 0x66FF4D6D : 0x33FFFFFF);
-            g.setStroke(dp(1), 0x88FFFFFF);
-            t.setBackground(g);
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (!ready()) return;
-                    if (m == 0) DropService.instance.stopTimer();
-                    else DropService.instance.startTimer(m * 60000L);
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(46), dp(46));
-            lp.leftMargin = dp(5);
-            lp.rightMargin = dp(5);
-            row.addView(t, lp);
-        }
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-        rp.topMargin = dp(12);
-        box.addView(row, rp);
     }
 
     private void askBluetooth() {

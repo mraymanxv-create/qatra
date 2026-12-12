@@ -61,7 +61,6 @@ public class DropService extends AccessibilityService {
         ClockWidget.watch(this);
         ClockWidget.updateAll(this);
         watchBluetooth();
-        resumeTimer();
         if (!listening) {
             IntentFilter filter = new IntentFilter(Intent.ACTION_POWER_CONNECTED);
             filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
@@ -469,93 +468,6 @@ public class DropService extends AccessibilityService {
 
     void testCall() {
         show(new Note(getPackageName(), "الهاتف", "اسم المتصل", "مكالمة واردة", Art.phone(160), null, 8000, true));
-    }
-
-    // ===== قطرة المؤقّت =====
-    private TimerView timerView;
-    private final Runnable timerTick = new Runnable() {
-        @Override
-        public void run() {
-            SharedPreferences p = prefs();
-            long end = p.getLong("t_end", 0);
-            if (end == 0) {
-                removeTimerView();
-                return;
-            }
-            long left = end - System.currentTimeMillis();
-            if (left <= 0) {
-                timerDone();
-                return;
-            }
-            if (timerView == null && p.getBoolean("fx_timer", true)) addTimerView();
-            if (timerView != null) timerView.set(left, p.getLong("t_total", left));
-            main.postDelayed(this, 250);
-        }
-    };
-
-    private void addTimerView() {
-        try {
-            WindowManager wm = getSystemService(WindowManager.class);
-            if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return;
-            float d = getResources().getDisplayMetrics().density;
-            Rect n = notch(wm);
-            int y = n == null ? (int) (34 * d) : n.bottom + (int) (6 * d);
-            timerView = new TimerView(this);
-            if (!addAt(wm, timerView, TimerView.widthPx(d), TimerView.heightPx(d),
-                    Gravity.TOP | Gravity.CENTER_HORIZONTAL, y, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) timerView = null;
-        } catch (Exception e) {
-            timerView = null;
-        }
-    }
-
-    private void removeTimerView() {
-        removeView(timerView);
-        timerView = null;
-    }
-
-    void startTimer(final long ms) {
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                long end = System.currentTimeMillis() + ms;
-                prefs().edit().putLong("t_end", end).putLong("t_total", ms).apply();
-                TimerReceiver.schedule(DropService.this, end);
-                main.removeCallbacks(timerTick);
-                removeTimerView();
-                main.post(timerTick);
-            }
-        });
-    }
-
-    void stopTimer() {
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                prefs().edit().remove("t_end").apply();
-                TimerReceiver.cancel(DropService.this);
-                main.removeCallbacks(timerTick);
-                removeTimerView();
-            }
-        });
-    }
-
-    void resumeTimer() {
-        main.removeCallbacks(timerTick);
-        if (prefs().getLong("t_end", 0) != 0) main.post(timerTick);
-    }
-
-    void timerDone() {
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                prefs().edit().remove("t_end").apply();
-                TimerReceiver.cancel(DropService.this);
-                main.removeCallbacks(timerTick);
-                removeTimerView();
-                TimerReceiver.ring(DropService.this);
-                showNow(new Note(getPackageName(), "المؤقّت", "انتهى المؤقّت", "انتهى الوقت", Art.timerIcon(160), null, 7000, false));
-            }
-        });
     }
 
     private void remove() {

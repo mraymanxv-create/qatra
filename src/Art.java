@@ -195,26 +195,6 @@ final class Art {
         return b;
     }
 
-    // أيقونة المؤقّت
-    static Bitmap timerIcon(int px) {
-        Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new LinearGradient(0, 0, px, px, 0xFFB28CFF, 0xFF4A2A9E, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, px, px, p);
-        p.setShader(null);
-        float u = px / 100f;
-        p.setColor(0xFFFFFFFF);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(7 * u);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        c.drawCircle(50 * u, 56 * u, 28 * u, p);
-        c.drawLine(50 * u, 56 * u, 50 * u, 38 * u, p);
-        c.drawLine(50 * u, 56 * u, 62 * u, 62 * u, p);
-        c.drawLine(42 * u, 20 * u, 58 * u, 20 * u, p);
-        return b;
-    }
-
     // صورة توضيحية: مكالمة واردة تنزل من الكاميرا
     static Bitmap call(int w, int h, float d) {
         Canvas[] o = new Canvas[1];
@@ -255,49 +235,6 @@ final class Art {
             p.setColor(((int) (255 - k * 70) << 24) | 0x47E08A);
             c.drawCircle(cx, 150 * d, (10 + k * 10) * d, p);
         }
-        return b;
-    }
-
-    // صورة توضيحية: كبسولة المؤقّت تحت الكاميرا
-    static Bitmap timer(int w, int h, float d) {
-        Canvas[] o = new Canvas[1];
-        Bitmap b = base(w, h, d, o);
-        Canvas c = o[0];
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float cx = w / 2f;
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFF000000);
-        c.drawCircle(cx, 26 * d, 8 * d, p);
-        RectF cap = new RectF(cx - 62 * d, 44 * d, cx + 62 * d, 82 * d);
-        p.setColor(0xFF05050A);
-        c.drawRoundRect(cap, 19 * d, 19 * d, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(1.4f * d);
-        p.setColor(0x99FFFFFF);
-        c.drawRoundRect(cap, 19 * d, 19 * d, p);
-        // حلقة التقدّم
-        p.setStrokeWidth(3.5f * d);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        RectF ring = new RectF(cap.left + 9 * d, cap.top + 7 * d, cap.left + 33 * d, cap.top + 31 * d);
-        p.setColor(0x44FFFFFF);
-        c.drawOval(ring, p);
-        p.setColor(0xFFB28CFF);
-        c.drawArc(ring, -90, 250, false, p);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xF2FFFFFF);
-        c.drawRoundRect(new RectF(cap.left + 44 * d, cap.centerY() - 5 * d, cap.right - 14 * d, cap.centerY() + 5 * d), 5 * d, 5 * d, p);
-        // ساعة كبيرة بالأسفل
-        float r = 30 * d, ccx = cx, ccy = 134 * d;
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(6 * d);
-        p.setColor(0x33FFFFFF);
-        c.drawCircle(ccx, ccy, r, p);
-        p.setColor(0xFFB28CFF);
-        c.drawArc(new RectF(ccx - r, ccy - r, ccx + r, ccy + r), -90, 250, false, p);
-        p.setColor(0xFFFFFFFF);
-        p.setStrokeWidth(4 * d);
-        c.drawLine(ccx, ccy, ccx, ccy - 18 * d, p);
-        c.drawLine(ccx, ccy, ccx + 12 * d, ccy + 7 * d, p);
         return b;
     }
 }
