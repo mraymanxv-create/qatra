@@ -1,0 +1,113 @@
+package com.qatra.app;
+
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.Icon;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
+
+public class Listener extends NotificationListenerService {
+    private final HashMap<String, String> shown = new HashMap<>();
+    private String callKey;
+
+    @Override
+    public void onListenerConnected() {
+        ClockWidget.watch(this);
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
+        if (sbn == null) return;
+        shown.remove(sbn.getKey());
+        if (sbn.getKey().equals(callKey)) {
+            callKey = null;
+            if (DropService.instance != null) DropService.instance.hideCall();
+        }
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+        if (sbn == null || getPackageName().equals(sbn.getPackageName())) return;
+        Notification n = sbn.getNotification();
+        if (n != null && Notification.CATEGORY_CALL.equals(n.category)) {
+            call(sbn, n);
+            return;
+        }
+        if (sbn.isOngoing()) return;
+        if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        if (t == null && x == null) return;
+        String title = t == null ? "" : t.toString();
+        String text = x == null ? "" : x.toString();
+
+        // لا نعرض إشعاراً قديماً أعاد التطبيق إرساله
+        String sign = title + "|" + text + "|" + n.when;
+        if (sign.equals(shown.get(sbn.getKey()))) return;
+        shown.put(sbn.getKey(), sign);
+        remember(sbn.getPackageName());
+
+        DropService drop = DropService.instance;
+        if (drop == null) return;
+        drop.show(new Note(sbn.getPackageName(), appName(sbn.getPackageName()), title, text, picture(n, sbn.getPackageName()), n.contentIntent));
+    }
+
+    // مكالمة واردة: قطرة تبقى حتى يُردّ على المكالمة أو تنتهي
+    private void call(StatusBarNotification sbn, Notification n) {
+        DropService drop = DropService.instance;
+        if (n.fullScreenIntent == null) {
+            // المكالمة بدأت أو انتهت: نخفي القطرة
+            if (sbn.getKey().equals(callKey)) {
+                callKey = null;
+                if (drop != null) drop.hideCall();
+            }
+            return;
+        }
+        if (drop == null || !getSharedPreferences("qatra", MODE_PRIVATE).getBoolean("fx_call", true)) return;
+        CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        String who = t != null && t.length() > 0 ? t.toString() : (x == null ? "" : x.toString());
+        if (who.length() == 0) who = "مكالمة واردة";
+        callKey = sbn.getKey();
+        PendingIntent open = n.contentIntent != null ? n.contentIntent : n.fullScreenIntent;
+        drop.show(new Note(sbn.getPackageName(), "الهاتف", who, "مكالمة واردة", Art.phone(160), open, 45000, true));
+    }
+
+    private void remember(String pkg) {
+        SharedPreferences prefs = getSharedPreferences("qatra", MODE_PRIVATE);
+        Set<String> apps = new HashSet<>(prefs.getStringSet("apps", new HashSet<String>()));
+        if (apps.add(pkg)) prefs.edit().putStringSet("apps", apps).apply();
+    }
+
+    private String appName(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception e) {
+            return "إشعار";
+        }
+    }
+
+    private Bitmap picture(Notification n, String pkg) {
+        try {
+            Icon icon = n.getLargeIcon();
+            Drawable d = icon != null ? icon.loadDrawable(this) : getPackageManager().getApplicationIcon(pkg);
+            if (d == null) return null;
+            Bitmap b = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, 160, 160);
+            d.draw(new Canvas(b));
+            return b;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}
