@@ -8,6 +8,7 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Toast;
@@ -84,13 +85,26 @@ final class Splitter {
                 chooseSplit(second);
                 return true;
             }
-        }, 8, new Runnable() {
+        }, 3, new Runnable() {
             @Override
             public void run() {
-                busy = false;
-                say("اضغط أيقونة " + name + " ثم «فتح في الشاشة المنقسمة»");
+                tapIconPlace();
+                chooseSplit(second);
             }
         });
+    }
+
+    // مكان أيقونة التطبيق فوق البطاقة في التطبيقات الأخيرة بسامسونج
+    private void tapIconPlace() {
+        Rect screen = s.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        tap(screen.width() * 0.5f, screen.height() * 0.172f);
+    }
+
+    private void tap(float x, float y) {
+        Path path = new Path();
+        path.moveTo(x, y);
+        s.dispatchGesture(new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null);
     }
 
     private void chooseSplit(final String second) {
@@ -114,7 +128,7 @@ final class Splitter {
             @Override
             public void run() {
                 busy = false;
-                say("لم أجد خيار الشاشة المنقسمة، اختره بيدك");
+                say("توقفت عند المرحلة 2: اختر الشاشة المنقسمة وأرسل صورة للقائمة");
             }
         });
     }
@@ -174,9 +188,6 @@ final class Splitter {
         if (n.isClickable() && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
         Rect r = new Rect();
         n.getBoundsInScreen(r);
-        Path path = new Path();
-        path.moveTo(r.centerX(), r.centerY());
-        s.dispatchGesture(new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path, 0, 60)).build(), null, null);
+        tap(r.centerX(), r.centerY());
     }
 }
