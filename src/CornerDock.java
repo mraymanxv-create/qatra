@@ -41,11 +41,13 @@ final class CornerDock {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final float d;
     private View orb, column;
+    private final Splitter splitter;
     private String topApp = "";
     private int imeTop = 0;
 
     CornerDock(AccessibilityService service) {
         s = service;
+        splitter = new Splitter(service);
         d = service.getResources().getDisplayMetrics().density;
     }
 
@@ -201,7 +203,7 @@ final class CornerDock {
         closeColumn();
         try {
             if (i == 0) keyboard(true);
-            else if (i == 1) global(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+            else if (i == 1) splitter.split(topApp, null);
             else if (i == 2) pair();
             else if (i == 3) screenshot();
             else if (i == 4) global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS);
@@ -242,16 +244,9 @@ final class CornerDock {
         main.postDelayed(new Runnable() {
             @Override
             public void run() {
-                global(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+                splitter.split(prefs().getString("pair_a", ""), prefs().getString("pair_b", ""));
             }
-        }, 900);
-        main.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                b.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
-                s.startActivity(b);
-            }
-        }, 1800);
+        }, 1200);
     }
 
     private Intent launch(String key) {
