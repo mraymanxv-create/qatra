@@ -1,0 +1,530 @@
+package com.qatra.app;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.SweepGradient;
+import android.media.AudioManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+// زر اللؤلؤة المجوفة في أقصى الأسفل، وعمود الاختصارات الزجاجي
+final class CornerDock {
+    private static final String[] LABELS = {"الكيبورد", "تقسيم", "ثنائي", "لقطة", "الإشعارات", "تشغيل", "قفل"};
+    private static final int ORB = 46, COL = 58, STEP = 50;
+
+    private final AccessibilityService s;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final float d;
+    private View orb, column;
+    private String topApp = "";
+    private int imeTop = 0;
+
+    CornerDock(AccessibilityService service) {
+        s = service;
+        d = service.getResources().getDisplayMetrics().density;
+    }
+
+    private SharedPreferences prefs() {
+        return s.getSharedPreferences("qatra", Context.MODE_PRIVATE);
+    }
+
+    private final Runnable update = new Runnable() {
+        @Override
+        public void run() {
+            refresh();
+        }
+    };
+
+    void changed() {
+        main.removeCallbacks(update);
+        main.postDelayed(update, 250);
+    }
+
+    // نقرأ التطبيق الظاهر ومكان الكيبورد، ثم نقرر هل يظهر الزر
+    private void refresh() {
+        try {
+            int ime = 0;
+            String app = null;
+            for (AccessibilityWindowInfo w : s.getWindows()) {
+                if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                    Rect r = new Rect();
+                    w.getBoundsInScreen(r);
+                    ime = r.top;
+                } else if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION && (w.isActive() || w.isFocused())) {
+                    AccessibilityNodeInfo root = w.getRoot();
+                    if (root != null && root.getPackageName() != null) app = root.getPackageName().toString();
+                }
+            }
+            if (app != null) topApp = app;
+            boolean moved = ime != imeTop;
+            imeTop = ime;
+            if (!allowed()) {
+                remove();
+                return;
+            }
+            if (moved) remove();
+            if (orb == null) showOrb();
+        } catch (Throwable t) {
+            DropService.lastError = "الزر: " + t;
+        }
+    }
+
+    private boolean allowed() {
+        if (!prefs().getBoolean("fx_corner", true)) return false;
+        KeyguardManager keys = s.getSystemService(KeyguardManager.class);
+        if (keys != null && keys.isKeyguardLocked()) return false;
+        // الوضع الأفقي: غالباً لعبة أو فيديو
+        if (s.getSystemService(WindowManager.class).getDefaultDisplay().getRotation() != Surface.ROTATION_0) return false;
+        if (prefs().getString("corner_hidden", "|").contains("|" + topApp + "|")) return false;
+        return !isGame(topApp);
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean isGame(String pkg) {
+        try {
+            ApplicationInfo a = s.getPackageManager().getApplicationInfo(pkg, 0);
+            return a.category == ApplicationInfo.CATEGORY_GAME || (a.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private boolean left() {
+        return prefs().getBoolean("corner_left", false);
+    }
+
+    private int bottomGap() {
+        WindowManager wm = s.getSystemService(WindowManager.class);
+        int nav = wm.getMaximumWindowMetrics().getWindowInsets()
+                .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom;
+        int screen = wm.getMaximumWindowMetrics().getBounds().height();
+        int base = imeTop > 0 ? screen - imeTop : nav;
+        return base + (int) (4 * d);
+    }
+
+    private WindowManager.LayoutParams params(int w, int h, int y) {
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(w, h,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.BOTTOM | (left() ? Gravity.LEFT : Gravity.RIGHT);
+        p.x = (int) (4 * d);
+        p.y = y;
+        p.setFitInsetsTypes(0);
+        return p;
+    }
+
+    private void showOrb() {
+        orb = new Orb(s);
+        try {
+            s.getSystemService(WindowManager.class).addView(orb, params((int) (ORB * d), (int) (ORB * d), bottomGap()));
+        } catch (Exception e) {
+            orb = null;
+            DropService.lastError = "الزر: " + e;
+        }
+    }
+
+    private void toggleColumn() {
+        if (column != null) {
+            closeColumn();
+            return;
+        }
+        column = new Column(s);
+        int h = (int) ((LABELS.length * STEP + 12) * d);
+        try {
+            s.getSystemService(WindowManager.class).addView(column,
+                    params((int) (COL * d), h, bottomGap() + (int) ((ORB + 4) * d)));
+        } catch (Exception e) {
+            column = null;
+            DropService.lastError = "العمود: " + e;
+        }
+        if (orb != null) orb.invalidate();
+    }
+
+    private void closeColumn() {
+        drop(column);
+        column = null;
+        if (orb != null) orb.invalidate();
+    }
+
+    private void drop(View v) {
+        if (v == null) return;
+        try {
+            s.getSystemService(WindowManager.class).removeView(v);
+        } catch (Exception ignored) { }
+    }
+
+    void remove() {
+        closeColumn();
+        drop(orb);
+        orb = null;
+    }
+
+    private void say(String text) {
+        Toast.makeText(s, text, Toast.LENGTH_SHORT).show();
+    }
+
+    private void global(int action) {
+        if (!s.performGlobalAction(action)) say("هاتفك لم يقبل هذا الأمر هنا");
+    }
+
+    private void run(int i) {
+        closeColumn();
+        try {
+            if (i == 0) keyboard(true);
+            else if (i == 1) global(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+            else if (i == 2) pair();
+            else if (i == 3) screenshot();
+            else if (i == 4) global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS);
+            else if (i == 5) {
+                AudioManager am = s.getSystemService(AudioManager.class);
+                am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+                am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+            } else global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
+        } catch (Throwable t) {
+            DropService.lastError = "اختصار: " + t;
+            say("تعذر تنفيذ الاختصار");
+        }
+    }
+
+    // نخفي الزر حتى لا يظهر في الصورة
+    private void screenshot() {
+        drop(orb);
+        orb = null;
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT);
+                main.postDelayed(update, 1200);
+            }
+        }, 350);
+    }
+
+    private void pair() {
+        final Intent a = launch("pair_a"), b = launch("pair_b");
+        if (a == null || b == null) {
+            say("اختر التطبيقين أولاً");
+            Intent set = new Intent(s, CornerActivity.class);
+            set.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            s.startActivity(set);
+            return;
+        }
+        s.startActivity(a);
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                global(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+            }
+        }, 900);
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                b.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
+                s.startActivity(b);
+            }
+        }, 1800);
+    }
+
+    private Intent launch(String key) {
+        String pkg = prefs().getString(key, "");
+        if (pkg.isEmpty()) return null;
+        Intent i = s.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i != null) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return i;
+    }
+
+    // ===== الكيبورد: نضغط على خانة الكتابة =====
+    private void keyboard(boolean mayOpenComments) {
+        AccessibilityNodeInfo root = s.getRootInActiveWindow();
+        if (root == null) {
+            say("لم أجد خانة كتابة");
+            return;
+        }
+        AccessibilityNodeInfo field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (field == null || !field.isEditable()) {
+            List<AccessibilityNodeInfo> all = new ArrayList<>();
+            walk(root, all, 0);
+            field = null;
+            int best = -1;
+            for (AccessibilityNodeInfo n : all) {
+                if (!n.isEditable() || !n.isVisibleToUser()) continue;
+                Rect r = new Rect();
+                n.getBoundsInScreen(r);
+                if (r.bottom > best) {
+                    best = r.bottom;
+                    field = n;
+                }
+            }
+            if (field == null) {
+                if (mayOpenComments && openComments(all)) {
+                    main.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            keyboard(false);
+                        }
+                    }, 900);
+                } else {
+                    say("لم أجد خانة كتابة في هذه الشاشة");
+                }
+                return;
+            }
+        }
+        field.performAction(AccessibilityNodeInfo.ACTION_FOCUS, (Bundle) null);
+        field.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    }
+
+    private void walk(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
+        if (n == null || depth > 40 || out.size() > 1500) return;
+        out.add(n);
+        for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), out, depth + 1);
+    }
+
+    private boolean openComments(List<AccessibilityNodeInfo> all) {
+        String[] words = {"أضف تعليق", "إضافة تعليق", "اكتب تعليق", "add a comment", "write a comment",
+                "ajouter un commentaire", "écrivez un commentaire", "تعليق", "comment"};
+        for (String word : words) {
+            for (AccessibilityNodeInfo n : all) {
+                if (!n.isVisibleToUser()) continue;
+                String text = (n.getText() + " " + n.getContentDescription()).toLowerCase(java.util.Locale.ROOT);
+                if (!text.contains(word)) continue;
+                AccessibilityNodeInfo c = n;
+                for (int up = 0; up < 4 && c != null; up++, c = c.getParent()) {
+                    if (c.isClickable()) return c.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                }
+            }
+        }
+        return false;
+    }
+
+    // ===== الزر: حلقة لؤلؤية متدرجة =====
+    private final class Orb extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float downX;
+        private final Runnable fade = new Runnable() {
+            @Override
+            public void run() {
+                if (column == null) setAlpha(0.45f);
+            }
+        };
+        private boolean held;
+        private final Runnable hold = new Runnable() {
+            @Override
+            public void run() {
+                held = true;
+                closeColumn();
+                Intent set = new Intent(s, CornerActivity.class);
+                set.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                s.startActivity(set);
+            }
+        };
+
+        Orb(Context c) {
+            super(c);
+            postDelayed(fade, 3000);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = 15 * d;
+            SweepGradient g = new SweepGradient(cx, cy, new int[]{
+                    0xFFFF6EC4, 0xFF7873F5, 0xFF4ADE80, 0xFFFF6EC4}, null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setShader(g);
+            p.setStrokeWidth(12 * d);
+            p.setAlpha(60);
+            c.drawCircle(cx, cy, r, p);
+            p.setStrokeWidth(7 * d);
+            p.setAlpha(255);
+            c.drawCircle(cx, cy, r, p);
+            p.setShader(null);
+            p.setColor(0xCCFFFFFF);
+            p.setStrokeWidth(2 * d);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            c.drawArc(new RectF(cx - r, cy - r, cx + r, cy + r), 190, 70, false, p);
+            if (column != null) {
+                float k = 4 * d;
+                c.drawLine(cx - k, cy - k, cx + k, cy + k, p);
+                c.drawLine(cx + k, cy - k, cx - k, cy + k, p);
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_OUTSIDE) return true;
+            if (a == MotionEvent.ACTION_DOWN) {
+                removeCallbacks(fade);
+                setAlpha(1f);
+                downX = e.getRawX();
+                held = false;
+                postDelayed(hold, 600);
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                removeCallbacks(hold);
+                postDelayed(fade, 3000);
+                float dx = e.getRawX() - downX;
+                if (held) return true;
+                // سحب أفقي طويل ينقل الزر إلى الجهة الأخرى
+                if (Math.abs(dx) > 60 * d) {
+                    prefs().edit().putBoolean("corner_left", dx < 0).apply();
+                    CornerDock.this.remove();
+                    changed();
+                } else if (a == MotionEvent.ACTION_UP) {
+                    toggleColumn();
+                }
+            } else if (a == MotionEvent.ACTION_MOVE && Math.abs(e.getRawX() - downX) > 20 * d) {
+                removeCallbacks(hold);
+            }
+            return true;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            removeCallbacks(hold);
+            removeCallbacks(fade);
+            super.onDetachedFromWindow();
+        }
+    }
+
+    // ===== العمود الزجاجي =====
+    private final class Column extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int[] colors = {0xFFFFD166, 0xFF8FB8FF, 0xFF5DE0C0, 0xFFC9A7FF, 0xFFFF8FA3, 0xFF4ADE80, 0xFFFFB37A};
+
+        Column(Context c) {
+            super(c);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth();
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xE6161A2C);
+            c.drawRoundRect(new RectF(1, 1, w - 1, getHeight() - 1), 29 * d, 29 * d, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(d);
+            p.setColor(0x55FFFFFF);
+            c.drawRoundRect(new RectF(1, 1, w - 1, getHeight() - 1), 29 * d, 29 * d, p);
+            for (int i = 0; i < LABELS.length; i++) {
+                float cy = (6 + i * STEP + 19) * d;
+                c.save();
+                c.translate(w / 2f, cy);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2 * d);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeJoin(Paint.Join.ROUND);
+                p.setColor(colors[i]);
+                icon(c, i);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xFFE8E8F0);
+                p.setTextSize(9 * d);
+                p.setTextAlign(Paint.Align.CENTER);
+                c.drawText(LABELS[i], 0, 24 * d, p);
+                c.restore();
+            }
+        }
+
+        private void line(Canvas c, float x1, float y1, float x2, float y2) {
+            c.drawLine(x1 * d, y1 * d, x2 * d, y2 * d, p);
+        }
+
+        private void box(Canvas c, float l, float t, float r, float b) {
+            c.drawRoundRect(new RectF(l * d, t * d, r * d, b * d), 2 * d, 2 * d, p);
+        }
+
+        private void icon(Canvas c, int i) {
+            Path path = new Path();
+            if (i == 0) {
+                box(c, -11, -7, 11, 7);
+                for (int x = -6; x <= 6; x += 4) line(c, x, -3, x, -3);
+                line(c, -5, 3, 5, 3);
+            } else if (i == 1) {
+                box(c, -8, -11, 8, -1.5f);
+                box(c, -8, 1.5f, 8, 11);
+            } else if (i == 2) {
+                box(c, -10, -9, -1.5f, 9);
+                box(c, 1.5f, -9, 10, 9);
+            } else if (i == 3) {
+                line(c, -10, -4, -10, -9);
+                line(c, -10, -9, -5, -9);
+                line(c, 10, -4, 10, -9);
+                line(c, 10, -9, 5, -9);
+                line(c, -10, 4, -10, 9);
+                line(c, -10, 9, -5, 9);
+                line(c, 10, 4, 10, 9);
+                line(c, 10, 9, 5, 9);
+                c.drawCircle(0, 0, 3 * d, p);
+            } else if (i == 4) {
+                path.moveTo(-9 * d, 6 * d);
+                path.quadTo(-6 * d, 4 * d, -6 * d, -2 * d);
+                path.cubicTo(-6 * d, -11 * d, 6 * d, -11 * d, 6 * d, -2 * d);
+                path.quadTo(6 * d, 4 * d, 9 * d, 6 * d);
+                path.close();
+                c.drawPath(path, p);
+                line(c, -2, 10, 2, 10);
+            } else if (i == 5) {
+                path.moveTo(-9 * d, -8 * d);
+                path.lineTo(2 * d, 0);
+                path.lineTo(-9 * d, 8 * d);
+                path.close();
+                c.drawPath(path, p);
+                line(c, 6, -7, 6, 7);
+                line(c, 10, -7, 10, 7);
+            } else {
+                box(c, -8, -1, 8, 10);
+                c.drawArc(new RectF(-5 * d, -10 * d, 5 * d, 2 * d), 180, 180, false, p);
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
+                float x = e.getRawX(), y = e.getRawY();
+                // اللمس على الزر نفسه يتولاه الزر
+                if (orb != null && (x != 0 || y != 0)) {
+                    int[] at = new int[2];
+                    orb.getLocationOnScreen(at);
+                    if (x >= at[0] && x <= at[0] + orb.getWidth() && y >= at[1] && y <= at[1] + orb.getHeight()) return true;
+                }
+                post(new Runnable() {
+                    @Override
+                    public void run() {
+                        closeColumn();
+                    }
+                });
+            } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                int i = (int) ((e.getY() / d - 6) / STEP);
+                if (i >= 0 && i < LABELS.length) CornerDock.this.run(i);
+            }
+            return true;
+        }
+    }
+}

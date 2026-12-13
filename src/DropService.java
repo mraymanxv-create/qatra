@@ -30,6 +30,13 @@ public class DropService extends AccessibilityService {
     private UnlockView unlock;
     private EdgeView edge;
     private boolean listening = false;
+    private CornerDock dock;
+
+    void resetDock() {
+        if (dock == null) return;
+        dock.remove();
+        dock.changed();
+    }
 
     private final BroadcastReceiver power = new BroadcastReceiver() {
         @Override
@@ -58,6 +65,8 @@ public class DropService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         instance = this;
+        if (dock == null) dock = new CornerDock(this);
+        dock.changed();
         ClockWidget.watch(this);
         ClockWidget.updateAll(this);
         watchBluetooth();
@@ -77,6 +86,7 @@ public class DropService extends AccessibilityService {
         removeUnlock();
         removeEdge();
         removePanel();
+        if (dock != null) dock.remove();
         try { if (bt != null) unregisterReceiver(bt); } catch (Throwable ignored) { }
         if (listening) {
             unregisterReceiver(power);
@@ -87,7 +97,15 @@ public class DropService extends AccessibilityService {
     }
 
     @Override
-    public void onAccessibilityEvent(AccessibilityEvent event) { }
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (dock != null) dock.changed();
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        resetDock();
+    }
 
     @Override
     public void onInterrupt() { }

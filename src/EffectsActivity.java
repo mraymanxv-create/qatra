@@ -79,6 +79,14 @@ public class EffectsActivity extends Activity {
             }
         }, 190);
 
+        toggle("fx_corner", "زر الاختصارات");
+        TextView corner = button("زر الاختصارات: الإعدادات", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(EffectsActivity.this, CornerActivity.class));
+            }
+        });
+
         TextView note = text("إذا لم تظهر التأثيرات: أوقف إمكانية الوصول لـ FLUX ثم شغّلها من جديد.", 13);
         note.setAlpha(0.55f);
         note.setPadding(0, dp(24), 0, 0);
