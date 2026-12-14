@@ -220,7 +220,15 @@ final class CornerDock {
         closeColumn();
         try {
             if (i == 0) keyboard(true);
-            else if (i == 1) splitter.split(topApp, null);
+            else if (i == 1) {
+                // ننتظر حتى يختفي العمود قبل الحركة
+                main.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        splitter.split(topApp, null);
+                    }
+                }, 300);
+            }
             else if (i == 2) pair();
             else if (i == 3) screenshot();
             else if (i == 4) global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS);
@@ -407,13 +415,6 @@ final class CornerDock {
                 postDelayed(fade, 3000);
                 float dx = e.getRawX() - downX;
                 if (held) return true;
-                float dy = e.getRawY() - downY;
-                // سحب إلى الأعلى يقسم الشاشة
-                if (dy < -30 * d && -dy > Math.abs(dx)) {
-                    closeColumn();
-                    splitter.split(topApp, null);
-                    return true;
-                }
                 // سحب أفقي طويل ينقل الزر إلى الجهة الأخرى
                 if (Math.abs(dx) > 60 * d) {
                     prefs().edit().putBoolean("corner_left", dx < 0).apply();

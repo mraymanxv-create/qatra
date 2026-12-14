@@ -75,6 +75,45 @@ final class Splitter {
             return;
         }
         busy = true;
+        twoFingers();
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!isSplit()) viaRecents(name, second);
+                else if (second == null) busy = false;
+                else openSecond(second);
+            }
+        }, 1500);
+    }
+
+    // حركة سامسونج: سحب بإصبعين من شريط الأسفل إلى الأعلى
+    private void twoFingers() {
+        Rect screen = s.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        GestureDescription.Builder gesture = new GestureDescription.Builder();
+        for (float x : new float[]{0.4f, 0.6f}) {
+            Path path = new Path();
+            path.moveTo(screen.width() * x, screen.height() - 3);
+            path.lineTo(screen.width() * x, screen.height() * 0.5f);
+            gesture.addStroke(new GestureDescription.StrokeDescription(path, 0, 300));
+        }
+        s.dispatchGesture(gesture.build(), null, null);
+    }
+
+    // هل انقسمت الشاشة؟ يظهر فاصل، أو تصبح نافذة التطبيق أقصر من الشاشة
+    private boolean isSplit() {
+        int height = s.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds().height();
+        for (AccessibilityWindowInfo w : s.getWindows()) {
+            if (w.getType() == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER) return true;
+            if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+            Rect r = new Rect();
+            w.getBoundsInScreen(r);
+            if (r.height() > height * 0.25f && r.height() < height * 0.65f) return true;
+        }
+        return false;
+    }
+
+    // الطريقة الاحتياطية عبر التطبيقات الأخيرة
+    private void viaRecents(final String name, final String second) {
         s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS);
         retry(new Step() {
             @Override
