@@ -35,7 +35,7 @@ import java.util.List;
 // زر اللؤلؤة المجوفة في أقصى الأسفل، وعمود الاختصارات الزجاجي
 final class CornerDock {
     private static final String[] LABELS = {"الكيبورد", "تقسيم", "ثنائي", "لقطة", "الإشعارات", "تشغيل", "قفل"};
-    private static final int ORB = 46, COL = 58, STEP = 50;
+    private static final int ORB = 46, MINI = 28, COL = 58, STEP = 50;
 
     private final AccessibilityService s;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -145,10 +145,27 @@ final class CornerDock {
         return p;
     }
 
+    // صغير في أقصى الزاوية وهو مغلق، وبحجمه العادي وهو مفتوح
+    private WindowManager.LayoutParams orbParams(boolean open) {
+        int size = (int) ((open ? ORB : MINI) * d);
+        WindowManager.LayoutParams p = params(size, size, open ? bottomGap() : bottomGap() - (int) (4 * d));
+        if (!open) p.x = 0;
+        return p;
+    }
+
+    private void sizeOrb(boolean open) {
+        if (orb == null) return;
+        try {
+            s.getSystemService(WindowManager.class).updateViewLayout(orb, orbParams(open));
+        } catch (Exception ignored) { }
+        orb.setAlpha(open ? 1f : 0.7f);
+        orb.invalidate();
+    }
+
     private void showOrb() {
         orb = new Orb(s);
         try {
-            s.getSystemService(WindowManager.class).addView(orb, params((int) (ORB * d), (int) (ORB * d), bottomGap()));
+            s.getSystemService(WindowManager.class).addView(orb, orbParams(false));
         } catch (Exception e) {
             orb = null;
             DropService.lastError = "الزر: " + e;
@@ -169,13 +186,13 @@ final class CornerDock {
             column = null;
             DropService.lastError = "العمود: " + e;
         }
-        if (orb != null) orb.invalidate();
+        sizeOrb(column != null);
     }
 
     private void closeColumn() {
         drop(column);
         column = null;
-        if (orb != null) orb.invalidate();
+        sizeOrb(false);
     }
 
     private void drop(View v) {
@@ -323,7 +340,7 @@ final class CornerDock {
     // ===== الزر: حلقة لؤلؤية متدرجة =====
     private final class Orb extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private float downX;
+        private float downX, downY;
         private final Runnable fade = new Runnable() {
             @Override
             public void run() {
@@ -350,6 +367,8 @@ final class CornerDock {
         @Override
         protected void onDraw(Canvas c) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f, r = 15 * d;
+            float scale = getWidth() / (ORB * d);
+            c.scale(scale, scale, cx, cy);
             SweepGradient g = new SweepGradient(cx, cy, new int[]{
                     0xFFFF6EC4, 0xFF7873F5, 0xFF4ADE80, 0xFFFF6EC4}, null);
             p.setStyle(Paint.Style.STROKE);
@@ -380,6 +399,7 @@ final class CornerDock {
                 removeCallbacks(fade);
                 setAlpha(1f);
                 downX = e.getRawX();
+                downY = e.getRawY();
                 held = false;
                 postDelayed(hold, 600);
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
@@ -387,6 +407,13 @@ final class CornerDock {
                 postDelayed(fade, 3000);
                 float dx = e.getRawX() - downX;
                 if (held) return true;
+                float dy = e.getRawY() - downY;
+                // سحب إلى الأعلى يقسم الشاشة
+                if (dy < -30 * d && -dy > Math.abs(dx)) {
+                    closeColumn();
+                    splitter.split(topApp, null);
+                    return true;
+                }
                 // سحب أفقي طويل ينقل الزر إلى الجهة الأخرى
                 if (Math.abs(dx) > 60 * d) {
                     prefs().edit().putBoolean("corner_left", dx < 0).apply();
@@ -395,7 +422,8 @@ final class CornerDock {
                 } else if (a == MotionEvent.ACTION_UP) {
                     toggleColumn();
                 }
-            } else if (a == MotionEvent.ACTION_MOVE && Math.abs(e.getRawX() - downX) > 20 * d) {
+            } else if (a == MotionEvent.ACTION_MOVE
+                    && Math.hypot(e.getRawX() - downX, e.getRawY() - downY) > 12 * d) {
                 removeCallbacks(hold);
             }
             return true;
