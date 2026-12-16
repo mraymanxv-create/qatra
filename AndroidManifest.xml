@@ -24,6 +24,12 @@
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
     </activity>
     <activity android:name=".AppPickerActivity" android:exported="false"/>
+    <activity android:name=".PanelActivity" android:exported="false" android:theme="@style/FluxClear"
+        android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleTask"/>
+    <receiver android:name=".BallWidget" android:exported="true" android:label="FLUX كائن">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/ball_widget"/>
+    </receiver>
     <activity android:name=".WidgetConfigActivity" android:exported="true">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
     </activity>
