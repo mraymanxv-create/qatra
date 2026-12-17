@@ -46,7 +46,7 @@ public class WidgetsActivity extends Activity {
         box.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("ساعة زجاجية — اسم اليوم بخط عربي ممدود");
+        sub.setText("اضغط على أي ودجة لتفتح إعداداتها");
         sub.setTextSize(14);
         sub.setTextColor(0xAAFFFFFF);
         sub.setPadding(0, dp(4), 0, dp(16));
@@ -56,6 +56,12 @@ public class WidgetsActivity extends Activity {
         prev.setImageBitmap(ClockArt.render(this, 720, 340));
         prev.setAdjustViewBounds(true);
         box.addView(prev, new LinearLayout.LayoutParams(-1, -2));
+        prev.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(WidgetsActivity.this, WidgetConfigActivity.class));
+            }
+        });
 
         prev2 = new ImageView(this);
         prev2.setImageBitmap(SearchArt.render(this, 720, 130));
@@ -63,6 +69,12 @@ public class WidgetsActivity extends Activity {
         LinearLayout.LayoutParams pl2 = new LinearLayout.LayoutParams(-1, -2);
         pl2.topMargin = dp(18);
         box.addView(prev2, pl2);
+        prev2.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(WidgetsActivity.this, SearchConfigActivity.class));
+            }
+        });
         TextView add2 = new TextView(this);
         add2.setText("+");
         add2.setTextSize(24);
