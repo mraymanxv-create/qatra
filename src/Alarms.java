@@ -37,7 +37,7 @@ final class Alarms {
         }
     }
 
-    // منبهات الجدول: قبل كل حصة (أو أول حصة في اليوم) بالدقائق المختارة. يرجع عدد المنبهات التي ستُنشأ
+    // منبهات الجدول: قبل كل حصة (أو بداية الفترة الصباحية والمسائية) بالدقائق المختارة. يرجع عدد المنبهات التي ستُنشأ
     static int fromTimetable(final Activity act) {
         final int lead = Store.lead(act);
         int mode = Store.mode(act);
@@ -49,17 +49,22 @@ final class Alarms {
         final ArrayList<String> labels = new ArrayList<String>();
         final ArrayList<String> keys = new ArrayList<String>();
         for (int d = 1; d <= 7; d++) {
-            int firstStart = Integer.MAX_VALUE;
+            // بداية الحصص الصباحية (قبل 12:00) وبداية الحصص المسائية
+            int firstAm = Integer.MAX_VALUE, firstPm = Integer.MAX_VALUE;
             for (int i = 0; i < tt.length(); i++) {
                 JSONObject o = tt.optJSONObject(i);
-                if (o != null && o.optInt("d") == d) firstStart = Math.min(firstStart, Math.max(0, Store.toMin(o.optString("s"))));
+                if (o == null || o.optInt("d") != d) continue;
+                int st = Store.toMin(o.optString("s"));
+                if (st < 0) continue;
+                if (st < 720) firstAm = Math.min(firstAm, st);
+                else firstPm = Math.min(firstPm, st);
             }
             for (int i = 0; i < tt.length(); i++) {
                 JSONObject o = tt.optJSONObject(i);
                 if (o == null || o.optInt("d") != d) continue;
                 int s = Store.toMin(o.optString("s"));
                 if (s < 0) continue;
-                if (mode == 0 && s != firstStart) continue;
+                if (mode == 0 && s != firstAm && s != firstPm) continue;
                 int total = s - lead;
                 int day = d;
                 if (total < 0) {

@@ -74,7 +74,7 @@ public class CreatureActivity extends Activity {
                 sp.edit().putInt("c_lead", LEADS[i]).apply();
             }
         }), Ui.lp(this, 8));
-        box.addView(Ui.chips(this, new String[]{"أول حصة كل يوم", "كل الحصص", "بدون منبه"}, Store.mode(this), new Ui.Choose() {
+        box.addView(Ui.chips(this, new String[]{"بداية الصباح والمساء", "كل الحصص", "بدون منبه"}, Store.mode(this), new Ui.Choose() {
             @Override
             public void on(int i) {
                 sp.edit().putInt("c_mode", i).apply();

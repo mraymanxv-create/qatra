@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -26,6 +27,8 @@ public class TimetableActivity extends Activity {
     private LinearLayout list;
     private TextView status;
     private TextView alarmBtn;
+    private FrameLayout root;
+    private LoadingView loading;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -65,7 +68,8 @@ public class TimetableActivity extends Activity {
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         box.addView(list, Ui.lp(this, 14));
-        setContentView(Ui.page(this, box));
+        root = (FrameLayout) Ui.page(this, box);
+        setContentView(root);
         render();
         if (saved == null) handle(getIntent());
     }
@@ -108,9 +112,13 @@ public class TimetableActivity extends Activity {
             return;
         }
         status.setText("جارٍ قراءة الصورة بالذكاء الاصطناعي…");
+        if (loading != null) root.removeView(loading);
+        loading = new LoadingView(this, "جارٍ قراءة جدولك…");
+        root.addView(loading, new FrameLayout.LayoutParams(-1, -1));
         Gemini.timetable(this, u, new Gemini.Done() {
             @Override
             public void ok(JSONArray lessons) {
+                hideLoading();
                 Store.save(TimetableActivity.this, "tt", lessons);
                 status.setText("قرأتُ " + lessons.length() + " حصة. اضغط مطولاً على أي حصة لحذفها إن كانت خاطئة.");
                 render();
@@ -118,9 +126,21 @@ public class TimetableActivity extends Activity {
 
             @Override
             public void fail(String why) {
+                hideLoading();
                 status.setText("تعذّرت القراءة: " + why);
             }
         });
+    }
+
+    private void hideLoading() {
+        if (loading != null) root.removeView(loading);
+        loading = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (loading != null) return;
+        super.onBackPressed();
     }
 
     private void render() {
