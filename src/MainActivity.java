@@ -6,10 +6,19 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.app.AlertDialog;
+import android.graphics.Color;
+import android.text.InputType;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private UpdateButton upd;
+    private DevButton dev;
+    private FrameLayout rootView;
     private boolean resumed = false;
 
     private final Runnable poll = new Runnable() {
@@ -25,6 +34,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         final FrameLayout root = new FrameLayout(this);
+        rootView = root;
         root.addView(new OrbitView(this, new OrbitView.Pick() {
             @Override
             public void on(int index) {
@@ -46,6 +56,18 @@ public class MainActivity extends Activity {
         lp.topMargin = (int) (34 * d);
         lp.rightMargin = (int) (10 * d);
         root.addView(upd, lp);
+        dev = new DevButton(this);
+        final FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams((int) (44 * d), (int) (44 * d), Gravity.TOP | Gravity.LEFT);
+        dlp.topMargin = (int) (44 * d);
+        dlp.leftMargin = (int) (14 * d);
+        root.addView(dev, dlp);
+        final int dBase = dlp.topMargin;
+        dev.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                askCode();
+            }
+        });
         final int baseTop = lp.topMargin;
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
@@ -53,6 +75,9 @@ public class MainActivity extends Activity {
                 lp.topMargin = baseTop + in.getSystemWindowInsetTop() - (int) (24 * getResources().getDisplayMetrics().density);
                 if (lp.topMargin < 0) lp.topMargin = 0;
                 upd.setLayoutParams(lp);
+                dlp.topMargin = dBase + in.getSystemWindowInsetTop() - (int) (24 * getResources().getDisplayMetrics().density);
+                if (dlp.topMargin < 0) dlp.topMargin = 0;
+                dev.setLayoutParams(dlp);
                 return in;
             }
         });
@@ -63,6 +88,64 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(root);
+        if (Dev.name(this).isEmpty()) root.addView(nameScreen(root), new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    // شاشة الاسم الإجبارية عند أول فتح
+    private View nameScreen(final FrameLayout root) {
+        final FrameLayout o = new FrameLayout(this);
+        o.setClickable(true);
+        o.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        o.addView(new LiquidBg(this, new int[]{0xFF2A1B6A, 0xFF120E33, 0xFF06050F}));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER);
+        col.setPadding(Ui.dp(this, 32), 0, Ui.dp(this, 32), 0);
+        TextView t1 = Ui.text(this, "FLUX", 40, Color.WHITE, true);
+        t1.setGravity(Gravity.CENTER);
+        col.addView(t1, Ui.lp(this, 0));
+        TextView t2 = Ui.text(this, "ما اسمك؟", 24, Color.WHITE, false);
+        t2.setGravity(Gravity.CENTER);
+        col.addView(t2, Ui.lp(this, 26));
+        final EditText name = Ui.edit(this, "اكتب اسمك", false);
+        name.setGravity(Gravity.CENTER);
+        name.setTextSize(20);
+        col.addView(name, Ui.lp(this, 18));
+        TextView note = Ui.text(this, "اسمك يصل إلى مطوّر التطبيق فقط", 12, 0x88FFFFFF, false);
+        note.setGravity(Gravity.CENTER);
+        col.addView(note, Ui.lp(this, 10));
+        col.addView(Ui.button(this, "ابدأ", true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String n = name.getText().toString().trim();
+                if (n.length() < 2) {
+                    Toast.makeText(MainActivity.this, "اكتب اسمك للمتابعة", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Dev.save(MainActivity.this, n);
+                root.removeView(o);
+            }
+        }), Ui.lp(this, 22));
+        o.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        return o;
+    }
+
+    // الرمز السري: إذا صحّ يفتح محادثة البوت
+    private void askCode() {
+        final EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        e.setGravity(Gravity.CENTER);
+        new AlertDialog.Builder(this).setTitle("الرمز").setView(e)
+                .setPositiveButton("دخول", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface di, int w) {
+                        if (e.getText().toString().trim().equals(Dev.CODE)) {
+                            Dev.openChat(MainActivity.this);
+                        } else {
+                            Toast.makeText(MainActivity.this, "رمز خاطئ", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                }).setNegativeButton("إلغاء", null).show();
     }
 
     @Override
@@ -76,6 +159,7 @@ public class MainActivity extends Activity {
             }
         });
         upd.sync();
+        Dev.sendName(this);
         upd.removeCallbacks(poll);
         poll.run();
     }
