@@ -19,7 +19,7 @@ final class OrbitView extends View {
         void on(int index);
     }
 
-    private static final String[] NAMES = {"الإشعارات", "التأثيرات", "الودجات", "قريباً"};
+    private static final String[] NAMES = {"الإشعارات", "التأثيرات", "الودجات", "الكائن"};
     private static final int N = 4;
     private static final float STEP = (float) (2 * Math.PI / N);
     private static final int[] ARMS = {0xFF5CF2FF, 0xFFB28CFF, 0xFFFF6FC0};
@@ -172,18 +172,7 @@ final class OrbitView extends View {
     private void drawItem(Canvas c, int i, float x, float y, float r, float near) {
         float k = r / 46f;
         p.setPathEffect(null);
-        if (i == N - 1) {
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(2 * d);
-            p.setColor(0x66FFFFFF);
-            p.setPathEffect(new DashPathEffect(new float[]{8 * d, 8 * d}, 0));
-            c.drawCircle(x, y, r, p);
-            p.setPathEffect(null);
-            p.setStrokeWidth(5 * k);
-            p.setStrokeCap(Paint.Cap.ROUND);
-            p.setColor(0xB3FFFFFF);
-            c.drawLine(x - 16 * k, y, x + 16 * k, y, p);
-            c.drawLine(x, y - 16 * k, x, y + 16 * k, p);
+        if (false) {
         } else {
             p.setStyle(Paint.Style.FILL);
             p.setColor(0x2EFFFFFF);
@@ -196,7 +185,7 @@ final class OrbitView extends View {
             if (i == 0) notif(c, x, y, k);
             else if (i == 1) effects(c, x, y, k);
             else if (i == 2) widgets(c, x, y, k);
-            else gear(c, x, y, k);
+            else creature(c, x, y, k);
         }
         int alpha = (int) (255 * (0.55f + 0.45f * near));
         text(c, NAMES[i], x, y + r + 22 * d, 15, (alpha << 24) | 0x00FFFFFF, near > 0.92f);
@@ -248,6 +237,23 @@ final class OrbitView extends View {
         round(c, x - 28 * k, y + 4 * k, x - 4 * k, y + 28 * k, 8 * k, 0xDDFFFFFF);
         p.setColor(0xFFFF8AD8);
         c.drawCircle(x + 16 * k, y + 16 * k, 12 * k, p);
+    }
+
+    private void creature(Canvas c, float x, float y, float k) {
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new RadialGradient(x - 9 * k, y - 12 * k, 44 * k, new int[]{0xFFFFFFFF, 0xFF9FE8FF, 0xFF3D7BFF},
+                new float[]{0f, 0.28f, 1f}, Shader.TileMode.CLAMP));
+        c.drawCircle(x, y, 28 * k, p);
+        p.setShader(null);
+        p.setColor(0xFF2A2350);
+        c.drawCircle(x - 9 * k, y - 1 * k, 3.6f * k, p);
+        c.drawCircle(x + 9 * k, y - 1 * k, 3.6f * k, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.6f * k);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        box.set(x - 8 * k, y + 3 * k, x + 8 * k, y + 15 * k);
+        c.drawArc(box, 20, 140, false, p);
+        p.setStyle(Paint.Style.FILL);
     }
 
     private void gear(Canvas c, float x, float y, float k) {

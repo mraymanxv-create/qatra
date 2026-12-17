@@ -3,6 +3,8 @@
   <queries>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   </queries>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <application android:icon="@mipmap/flux_icon" android:label="FLUX" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
@@ -24,6 +26,18 @@
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
     </activity>
     <activity android:name=".AppPickerActivity" android:exported="false"/>
+    <activity android:name=".CreatureActivity" android:exported="true">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+    </activity>
+    <activity android:name=".NotesActivity" android:exported="false"/>
+    <activity android:name=".RemindersActivity" android:exported="false"/>
+    <activity android:name=".TimetableActivity" android:exported="true" android:launchMode="singleTop">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="image/*"/>
+      </intent-filter>
+    </activity>
     <activity android:name=".PanelActivity" android:exported="false" android:theme="@style/FluxClear"
         android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleTask"/>
     <receiver android:name=".BallWidget" android:exported="true" android:label="FLUX كائن">

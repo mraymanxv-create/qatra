@@ -50,6 +50,7 @@ public class ClockWidget extends AppWidgetProvider {
 
     static void updateAll(Context c) {
         SearchWidget.updateAll(c);
+        BallWidget.updateAll(c);
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);
             int[] ids = m.getAppWidgetIds(new ComponentName(c, ClockWidget.class));

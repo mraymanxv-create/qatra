@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
                 } else if (index == 2) {
                     startActivity(new Intent(MainActivity.this, WidgetsActivity.class));
                 } else {
-                    Toast.makeText(MainActivity.this, "قريباً", Toast.LENGTH_SHORT).show();
+                    startActivity(new Intent(MainActivity.this, CreatureActivity.class));
                 }
             }
         }));

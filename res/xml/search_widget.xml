@@ -7,4 +7,5 @@
     android:widgetCategory="home_screen"
     android:configure="com.qatra.app.SearchConfigActivity"
     android:widgetFeatures="reconfigurable"
+    android:previewImage="@drawable/search_preview"
     android:initialLayout="@layout/widget_search"/>

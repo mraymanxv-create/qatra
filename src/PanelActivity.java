@@ -2,7 +2,6 @@ package com.qatra.app;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.WindowManager;
@@ -10,7 +9,6 @@ import android.view.WindowManager;
 // شفافة فوق الشاشة الرئيسية، تعرض الشاشة الزجاجية بجانب الكرة
 public class PanelActivity extends Activity implements PanelView.Host {
     private PanelView view;
-    private boolean picking = false;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -27,15 +25,12 @@ public class PanelActivity extends Activity implements PanelView.Host {
     }
 
     @Override
-    public void pick(int slot) {
-        picking = true;
-        startActivityForResult(new Intent(this, AppPickerActivity.class), slot);
-    }
-
-    @Override
-    public void launch(String pkg) {
-        Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-        if (i != null) startActivity(i);
+    public void open(int which) {
+        Class<?> k = which == 0 ? NotesActivity.class : (which == 2 ? RemindersActivity.class : TimetableActivity.class);
+        Intent i = new Intent(this, k);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (which == 3) i.putExtra("pick", true);
+        startActivity(i);
         close();
     }
 
@@ -46,17 +41,6 @@ public class PanelActivity extends Activity implements PanelView.Host {
     }
 
     @Override
-    protected void onActivityResult(int slot, int result, Intent data) {
-        picking = false;
-        if (result == RESULT_OK && data != null && slot >= 0 && slot < 4) {
-            SharedPreferences.Editor e = getSharedPreferences("qatra", MODE_PRIVATE).edit();
-            e.putString("ball_" + slot, data.getStringExtra("pkg") == null ? "" : data.getStringExtra("pkg"));
-            e.apply();
-            view.reload();
-        }
-    }
-
-    @Override
     public void onBackPressed() {
         view.startClose();
     }
@@ -64,6 +48,6 @@ public class PanelActivity extends Activity implements PanelView.Host {
     @Override
     protected void onStop() {
         super.onStop();
-        if (!picking) close();
+        close();
     }
 }
