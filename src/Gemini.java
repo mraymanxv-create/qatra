@@ -25,7 +25,7 @@ final class Gemini {
         void fail(String why);
     }
 
-    private static final String[] MODELS = {"gemini-flash-latest", "gemini-2.5-flash"};
+    private static final String[] MODELS = {"gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"};
 
     private static final String PROMPT = "This image is a weekly school or university timetable, written in Arabic or French. "
             + "Extract every lesson. Return ONLY JSON of this exact shape: "
@@ -95,30 +95,46 @@ final class Gemini {
                 .put("generationConfig", new JSONObject().put("responseMimeType", "application/json").put("temperature", 0));
         byte[] data = body.toString().getBytes("UTF-8");
         String last = "تعذّر الاتصال";
-        for (String model : MODELS) {
-            URL u = new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent");
-            HttpURLConnection cn = (HttpURLConnection) u.openConnection();
-            cn.setRequestMethod("POST");
-            cn.setConnectTimeout(20000);
-            cn.setReadTimeout(120000);
-            cn.setDoOutput(true);
-            cn.setRequestProperty("Content-Type", "application/json");
-            cn.setRequestProperty("x-goog-api-key", key);
-            OutputStream os = cn.getOutputStream();
-            os.write(data);
-            os.close();
-            int code = cn.getResponseCode();
-            InputStream is = code >= 400 ? cn.getErrorStream() : cn.getInputStream();
-            String txt = read(is);
-            if (code == 404) {
-                last = "النموذج غير متاح";
-                continue;
+        for (int round = 0; round < 3; round++) {
+            boolean busy = false;
+            for (String model : MODELS) {
+                URL u = new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent");
+                HttpURLConnection cn = (HttpURLConnection) u.openConnection();
+                cn.setRequestMethod("POST");
+                cn.setConnectTimeout(20000);
+                cn.setReadTimeout(120000);
+                cn.setDoOutput(true);
+                cn.setRequestProperty("Content-Type", "application/json");
+                cn.setRequestProperty("x-goog-api-key", key);
+                OutputStream os = cn.getOutputStream();
+                os.write(data);
+                os.close();
+                int code = cn.getResponseCode();
+                InputStream is = code >= 400 ? cn.getErrorStream() : cn.getInputStream();
+                String txt = read(is);
+                if (code == 400 && txt.contains("API key")) throw new Exception("المفتاح غير صالح، تأكد من نسخه كاملاً");
+                if (code == 401 || code == 403) throw new Exception("المفتاح مرفوض من Google");
+                if (code == 404) {
+                    last = "النموذج غير متاح";
+                    continue;
+                }
+                // 429 و5xx: الخدمة مزدحمة أو انتهت حصة هذا النموذج، نجرب نموذجاً آخر ثم نعيد المحاولة
+                if (code == 429 || code >= 500) {
+                    busy = true;
+                    last = code == 429 ? "انتهى الحد المجاني حالياً، جرّب بعد قليل" : "خدمة Google مزدحمة الآن، جرّب بعد دقيقة (" + code + ")";
+                    continue;
+                }
+                if (code >= 400) throw new Exception("خطأ من الخدمة (" + code + ")");
+                try {
+                    return parse(txt);
+                } catch (Exception pe) {
+                    last = pe.getMessage();
+                    if (last != null && last.startsWith("لم أجد")) throw pe;
+                    busy = true;
+                }
             }
-            if (code == 400 && txt.contains("API key")) throw new Exception("المفتاح غير صالح، تأكد من نسخه كاملاً");
-            if (code == 401 || code == 403) throw new Exception("المفتاح مرفوض من Google");
-            if (code == 429) throw new Exception("انتهى الحد المجاني حالياً، جرّب بعد قليل");
-            if (code >= 400) throw new Exception("خطأ من الخدمة (" + code + ")");
-            return parse(txt);
+            if (!busy) break;
+            Thread.sleep(4000L * (round + 1));
         }
         throw new Exception(last);
     }
