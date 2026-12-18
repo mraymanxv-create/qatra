@@ -53,6 +53,42 @@ final class Art {
         return b;
     }
 
+    // الضغط على الكاميرا: حلقات وشرارات تتفتح منها
+    static Bitmap camTap(int w, int h, float d) {
+        Canvas[] o = new Canvas[1];
+        Bitmap b = base(w, h, d, o);
+        Canvas c = o[0];
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float cx = w / 2f, cy = 26 * d;
+        p.setShader(new RadialGradient(cx, cy, 110 * d, 0x887A4DFF, 0x007A4DFF, Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy, 110 * d, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        for (int k = 0; k < 3; k++) {
+            p.setStrokeWidth((5 - k) * d);
+            p.setColor((COL[k] & 0xFFFFFF) | ((int) (255 * (0.95f - k * 0.2f)) << 24));
+            c.drawCircle(cx, cy, (30 + k * 30) * d, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 12; i++) {
+            float a = i * (float) (2 * Math.PI / 12) + 0.2f;
+            float r = (88 + (i % 3) * 10) * d;
+            p.setColor((COL[i % 3] & 0xFFFFFF) | 0xE6000000);
+            c.drawCircle(cx + r * (float) Math.cos(a), cy + r * (float) Math.sin(a), 4 * d, p);
+        }
+        p.setColor(0xFF000000);
+        c.drawCircle(cx, cy, 8 * d, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2 * d);
+        p.setColor(0x99FFFFFF);
+        c.drawCircle(cx, cy, 11 * d, p);
+        // إصبع صغير يلمس الكاميرا
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x55FFFFFF);
+        c.drawCircle(cx, cy, 20 * d, p);
+        return b;
+    }
+
     private static void sideButton(Canvas c, int w, int h, float d, Paint p) {
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFD8D8E4);

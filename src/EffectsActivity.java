@@ -52,6 +52,12 @@ public class EffectsActivity extends Activity {
                 if (ready()) DropService.instance.showUnlock(true);
             }
         });
+        card("fx_cam", Art.camTap(pw, dp(160), d), new Runnable() {
+            @Override
+            public void run() {
+                if (ready()) DropService.instance.showCamTap();
+            }
+        });
         card("fx_ripple", Art.ripples(pw, dp(160), d), new Runnable() {
             @Override
             public void run() {

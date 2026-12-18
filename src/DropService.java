@@ -31,6 +31,9 @@ public class DropService extends AccessibilityService {
     private EdgeView edge;
     private boolean listening = false;
     private CornerDock dock;
+    private CamTapView camFx;
+    private View camCatcher;
+    private long camLast;
 
     void resetDock() {
         if (dock == null) return;
@@ -67,6 +70,7 @@ public class DropService extends AccessibilityService {
         instance = this;
         if (dock == null) dock = new CornerDock(this);
         dock.changed();
+        camSync();
         ClockWidget.watch(this);
         ClockWidget.updateAll(this);
         watchBluetooth();
@@ -86,6 +90,8 @@ public class DropService extends AccessibilityService {
         removeUnlock();
         removeEdge();
         removePanel();
+        removeCamCatcher();
+        removeCamFx();
         if (dock != null) dock.remove();
         try { if (bt != null) unregisterReceiver(bt); } catch (Throwable ignored) { }
         if (listening) {
@@ -99,12 +105,16 @@ public class DropService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (dock != null) dock.changed();
+        main.removeCallbacks(camSyncRun);
+        main.postDelayed(camSyncRun, 350);
     }
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
         resetDock();
+        removeCamCatcher();
+        camSync();
     }
 
     @Override
@@ -368,6 +378,100 @@ public class DropService extends AccessibilityService {
         } catch (Exception e) {
             lastError = "فتح: " + e;
         }
+    }
+
+    // ===== الضغط على الكاميرا =====
+    private final Runnable camSyncRun = new Runnable() {
+        @Override
+        public void run() {
+            camSync();
+        }
+    };
+
+    // نافذة صغيرة شفافة فوق الكاميرا تلتقط اللمسة، وتختفي في الألعاب والقفل والوضع الأفقي
+    void camSync() {
+        try {
+            boolean want = prefs().getBoolean("fx_cam", true);
+            KeyguardManager keys = getSystemService(KeyguardManager.class);
+            WindowManager wm = getSystemService(WindowManager.class);
+            if (want && keys != null && keys.isKeyguardLocked()) want = false;
+            if (want && wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) want = false;
+            if (want && dock != null && dock.gameOnTop()) want = false;
+            if (!want) {
+                removeCamCatcher();
+                return;
+            }
+            if (camCatcher != null) return;
+            float d = getResources().getDisplayMetrics().density;
+            Rect n = notch(wm);
+            int sw = screenWidth(wm);
+            float cx = n != null ? n.exactCenterX() : sw / 2f;
+            int w = (int) (Math.max(n != null ? n.width() : 0, 30 * d) + 24 * d);
+            int h = (int) Math.max(n != null ? n.bottom + 6 * d : 0, 40 * d);
+            View v = new View(this);
+            v.setOnTouchListener(new View.OnTouchListener() {
+                @Override
+                public boolean onTouch(View view, android.view.MotionEvent e) {
+                    int a = e.getActionMasked();
+                    if (a == android.view.MotionEvent.ACTION_DOWN) return true;
+                    if (a == android.view.MotionEvent.ACTION_UP
+                            && e.getX() >= 0 && e.getX() <= view.getWidth()
+                            && e.getY() >= 0 && e.getY() <= view.getHeight()) {
+                        view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+                        showCamTap();
+                    }
+                    return true;
+                }
+            });
+            WindowManager.LayoutParams p = new WindowManager.LayoutParams(w, h,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT);
+            p.gravity = Gravity.TOP | Gravity.LEFT;
+            p.x = (int) (cx - w / 2f);
+            p.y = 0;
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            p.setFitInsetsTypes(0);
+            wm.addView(v, p);
+            camCatcher = v;
+        } catch (Throwable t) {
+            lastError = "كاميرا: " + t;
+            camCatcher = null;
+        }
+    }
+
+    void showCamTap() {
+        try {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - camLast < 350) return;
+            camLast = now;
+            WindowManager wm = getSystemService(WindowManager.class);
+            if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return;
+            removeCamFx();
+            camFx = new CamTapView(this, notch(wm), screenWidth(wm), new Runnable() {
+                @Override
+                public void run() {
+                    removeCamFx();
+                }
+            });
+            if (!add(wm, camFx, camFx.windowHeight(), WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) camFx = null;
+            camSync();
+        } catch (Exception e) {
+            lastError = "ضغط الكاميرا: " + e;
+        }
+    }
+
+    private void removeCamFx() {
+        removeView(camFx);
+        camFx = null;
+    }
+
+    private void removeCamCatcher() {
+        removeView(camCatcher);
+        camCatcher = null;
     }
 
     // تأثير الصوت على حافة الأزرار

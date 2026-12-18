@@ -106,6 +106,10 @@ final class CornerDock {
         return !isGame(topApp);
     }
 
+    boolean gameOnTop() {
+        return topApp != null && isGame(topApp);
+    }
+
     @SuppressWarnings("deprecation")
     private boolean isGame(String pkg) {
         try {
