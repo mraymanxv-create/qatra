@@ -58,6 +58,18 @@ public class EffectsActivity extends Activity {
                 if (ready()) DropService.instance.showCamTap();
             }
         });
+        card("fx_dock", Art.dockBar(pw, dp(190), d), new Runnable() {
+            @Override
+            public void run() {
+                if (ready()) DropService.instance.showDockBar();
+            }
+        }, 190);
+        button("شريط التطبيقات: اختيار الـ4", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(EffectsActivity.this, DockAppsActivity.class));
+            }
+        });
         card("fx_ripple", Art.ripples(pw, dp(160), d), new Runnable() {
             @Override
             public void run() {

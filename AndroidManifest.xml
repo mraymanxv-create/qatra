@@ -28,6 +28,7 @@
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
     </activity>
     <activity android:name=".AppPickerActivity" android:exported="false"/>
+    <activity android:name=".DockAppsActivity" android:exported="false"/>
     <activity android:name=".CreatureActivity" android:exported="true">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
     </activity>

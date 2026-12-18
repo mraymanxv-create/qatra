@@ -89,6 +89,57 @@ final class Art {
         return b;
     }
 
+    // شريط التطبيقات النازل من الكاميرا + نافذة عائمة
+    static Bitmap dockBar(int w, int h, float d) {
+        Canvas[] o = new Canvas[1];
+        Bitmap b = base(w, h, d, o);
+        Canvas c = o[0];
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float cx = w * 0.5f, cy = 18 * d;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF000000);
+        c.drawCircle(cx, cy, 7 * d, p);
+        RectF bar = new RectF(cx - 130 * d, cy + 14 * d, cx + 130 * d, cy + 70 * d);
+        p.setColor(0xDD1E1A44);
+        c.drawRoundRect(bar, 28 * d, 28 * d, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.5f * d);
+        p.setColor(0x77FFFFFF);
+        c.drawRoundRect(bar, 28 * d, 28 * d, p);
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 4; i++) {
+            float x = bar.left + bar.width() / 4f * (i + 0.5f), y = bar.centerY();
+            p.setColor((COL[i % 3] & 0xFFFFFF) | 0xFF000000);
+            c.drawRoundRect(new RectF(x - 16 * d, y - 16 * d, x + 16 * d, y + 16 * d), 10 * d, 10 * d, p);
+        }
+        // نافذة عائمة تُسحب من الشريط
+        RectF win = new RectF(w * 0.58f, bar.bottom + 16 * d, w * 0.58f + 120 * d, h - 12 * d);
+        p.setColor(0xF0171433);
+        c.drawRoundRect(win, 14 * d, 14 * d, p);
+        p.setColor(0xFF2B2660);
+        c.drawRoundRect(new RectF(win.left, win.top, win.right, win.top + 22 * d), 14 * d, 14 * d, p);
+        c.drawRect(win.left, win.top + 12 * d, win.right, win.top + 22 * d, p);
+        for (int i = 0; i < 3; i++) {
+            p.setColor(COL[i]);
+            c.drawCircle(win.right - (12 + i * 12) * d, win.top + 11 * d, 3.5f * d, p);
+        }
+        p.setColor(0xFFB28CFF);
+        c.drawRoundRect(new RectF(win.centerX() - 20 * d, win.centerY() - 6 * d, win.centerX() + 20 * d, win.centerY() + 34 * d), 12 * d, 12 * d, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2 * d);
+        p.setColor(0x99FFFFFF);
+        c.drawRoundRect(win, 14 * d, 14 * d, p);
+        // سهم السحب
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(0xCCFFFFFF);
+        float ax = w * 0.40f, ay = bar.bottom + 30 * d;
+        c.drawLine(ax, ay, ax + 40 * d, ay + 26 * d, p);
+        c.drawLine(ax + 40 * d, ay + 26 * d, ax + 28 * d, ay + 24 * d, p);
+        c.drawLine(ax + 40 * d, ay + 26 * d, ax + 36 * d, ay + 14 * d, p);
+        return b;
+    }
+
     private static void sideButton(Canvas c, int w, int h, float d, Paint p) {
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFD8D8E4);

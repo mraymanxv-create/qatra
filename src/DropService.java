@@ -33,6 +33,10 @@ public class DropService extends AccessibilityService {
     private CornerDock dock;
     private CamTapView camFx;
     private View camCatcher;
+    private DockBarView dockBar;
+    private WindowManager.LayoutParams dockLp;
+    private boolean dockBig;
+    private long dockClosed;
     private long camLast;
 
     void resetDock() {
@@ -92,6 +96,7 @@ public class DropService extends AccessibilityService {
         removePanel();
         removeCamCatcher();
         removeCamFx();
+        removeDockBar();
         if (dock != null) dock.remove();
         try { if (bt != null) unregisterReceiver(bt); } catch (Throwable ignored) { }
         if (listening) {
@@ -459,6 +464,7 @@ public class DropService extends AccessibilityService {
             });
             if (!add(wm, camFx, camFx.windowHeight(), WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) camFx = null;
             camSync();
+            if (prefs().getBoolean("fx_dock", true)) showDockBar();
         } catch (Exception e) {
             lastError = "ضغط الكاميرا: " + e;
         }
@@ -472,6 +478,123 @@ public class DropService extends AccessibilityService {
     private void removeCamCatcher() {
         removeView(camCatcher);
         camCatcher = null;
+    }
+
+    // ===== شريط التطبيقات النازل من الكاميرا =====
+    boolean dockExpanded() {
+        return dockBig;
+    }
+
+    void showDockBar() {
+        try {
+            if (dockBar != null) {
+                dockBar.close();
+                return;
+            }
+            if (android.os.SystemClock.uptimeMillis() - dockClosed < 600) return;
+            WindowManager wm = getSystemService(WindowManager.class);
+            if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return;
+            float d = getResources().getDisplayMetrics().density;
+            Rect n = notch(wm);
+            int sw = screenWidth(wm);
+            float cx = n != null ? n.exactCenterX() : sw / 2f;
+            float cy = n != null ? n.bottom : 30 * d;
+            int w = (int) (DockBarView.W * d), h = (int) (DockBarView.H * d);
+            int x = (int) Math.max(8 * d, Math.min(sw - w - 8 * d, cx - w / 2f));
+            int y = (int) (cy + 14 * d);
+            dockBig = false;
+            dockBar = new DockBarView(this, this, x, y);
+            dockLp = new WindowManager.LayoutParams(w, h,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT);
+            dockLp.gravity = Gravity.TOP | Gravity.LEFT;
+            dockLp.x = x;
+            dockLp.y = y;
+            dockLp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            dockLp.setFitInsetsTypes(0);
+            wm.addView(dockBar, dockLp);
+        } catch (Throwable t) {
+            lastError = "الشريط: " + t;
+            dockBar = null;
+        }
+    }
+
+    // أثناء سحب الأيقونة تتحول النافذة إلى كامل الشاشة كي ترسم النافذة العائمة تحت الإصبع
+    void dockExpand() {
+        try {
+            if (dockBar == null || dockBig) return;
+            dockBig = true;
+            dockLp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            dockLp.height = WindowManager.LayoutParams.MATCH_PARENT;
+            dockLp.x = 0;
+            dockLp.y = 0;
+            dockLp.flags &= ~WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+            getSystemService(WindowManager.class).updateViewLayout(dockBar, dockLp);
+        } catch (Throwable t) {
+            lastError = "الشريط: " + t;
+        }
+    }
+
+    void dockCollapse() {
+        try {
+            if (dockBar == null || !dockBig) return;
+            WindowManager wm = getSystemService(WindowManager.class);
+            float d = getResources().getDisplayMetrics().density;
+            dockBig = false;
+            dockLp.width = (int) (DockBarView.W * d);
+            dockLp.height = (int) (DockBarView.H * d);
+            dockLp.flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+            Rect n = notch(wm);
+            int sw = screenWidth(wm);
+            float cx = n != null ? n.exactCenterX() : sw / 2f;
+            float cy = n != null ? n.bottom : 30 * d;
+            dockLp.x = (int) Math.max(8 * d, Math.min(sw - dockLp.width - 8 * d, cx - dockLp.width / 2f));
+            dockLp.y = (int) (cy + 14 * d);
+            wm.updateViewLayout(dockBar, dockLp);
+        } catch (Throwable t) {
+            lastError = "الشريط: " + t;
+        }
+    }
+
+    void removeDockBar() {
+        removeView(dockBar);
+        if (dockBar != null) dockClosed = android.os.SystemClock.uptimeMillis();
+        dockBar = null;
+        dockBig = false;
+    }
+
+    void openDockSettings() {
+        Intent i = new Intent(this, DockAppsActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+    }
+
+    // bounds فارغ = فتح عادي ، وإلا نافذة عائمة (وإن رفضها الهاتف فتنقسم الشاشة أو يفتح كاملاً)
+    void launchDockApp(String pkg, Rect bounds) {
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) return;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+            if (bounds != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
+                o.setLaunchBounds(bounds);
+                try {
+                    // 5 = وضع النوافذ الحرة
+                    android.app.ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(o, 5);
+                } catch (Throwable t) {
+                    lastError = "نافذة عائمة: " + t;
+                }
+            }
+            startActivity(i, o.toBundle());
+        } catch (Throwable t) {
+            lastError = "فتح التطبيق: " + t;
+        }
     }
 
     // تأثير الصوت على حافة الأزرار
