@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.qatra.app">
   <queries>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+    <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
   </queries>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -29,6 +30,7 @@
     </activity>
     <activity android:name=".AppPickerActivity" android:exported="false"/>
     <activity android:name=".DockAppsActivity" android:exported="false"/>
+    <activity android:name=".MotionActivity" android:exported="false"/>
     <activity android:name=".CreatureActivity" android:exported="true">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
     </activity>

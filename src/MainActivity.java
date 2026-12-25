@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
                     startActivity(new Intent(MainActivity.this, EffectsActivity.class));
                 } else if (index == 2) {
                     startActivity(new Intent(MainActivity.this, WidgetsActivity.class));
+                } else if (index == 4) {
+                    startActivity(new Intent(MainActivity.this, MotionActivity.class));
                 } else {
                     startActivity(new Intent(MainActivity.this, CreatureActivity.class));
                 }

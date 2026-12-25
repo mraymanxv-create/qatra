@@ -19,8 +19,8 @@ final class OrbitView extends View {
         void on(int index);
     }
 
-    private static final String[] NAMES = {"الإشعارات", "التأثيرات", "الودجات", "الكائن"};
-    private static final int N = 4;
+    private static final String[] NAMES = {"الإشعارات", "التأثيرات", "الودجات", "الكائن", "الحركات"};
+    private static final int N = 5;
     private static final float STEP = (float) (2 * Math.PI / N);
     private static final int[] ARMS = {0xFF5CF2FF, 0xFFB28CFF, 0xFFFF6FC0};
 
@@ -185,7 +185,8 @@ final class OrbitView extends View {
             if (i == 0) notif(c, x, y, k);
             else if (i == 1) effects(c, x, y, k);
             else if (i == 2) widgets(c, x, y, k);
-            else creature(c, x, y, k);
+            else if (i == 3) creature(c, x, y, k);
+            else motion(c, x, y, k);
         }
         int alpha = (int) (255 * (0.55f + 0.45f * near));
         text(c, NAMES[i], x, y + r + 22 * d, 15, (alpha << 24) | 0x00FFFFFF, near > 0.92f);
@@ -254,6 +255,23 @@ final class OrbitView extends View {
         box.set(x - 8 * k, y + 3 * k, x + 8 * k, y + 15 * k);
         c.drawArc(box, 20, 140, false, p);
         p.setStyle(Paint.Style.FILL);
+    }
+
+    private void motion(Canvas c, float x, float y, float k) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        int[] col = {0xFF5CF2FF, 0xFFB28CFF, 0xFFFF6FC0};
+        for (int i = 0; i < 3; i++) {
+            float r = (27 - i * 9) * k;
+            p.setStrokeWidth(5 * k);
+            p.setColor(col[i]);
+            box.set(x - r, y - r, x + r, y + r);
+            c.drawArc(box, spin * 90 * (i + 1) + i * 110, 250, false, p);
+        }
+        p.setStrokeCap(Paint.Cap.BUTT);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFFFFF);
+        c.drawCircle(x, y, 4 * k, p);
     }
 
     private void gear(Canvas c, float x, float y, float k) {

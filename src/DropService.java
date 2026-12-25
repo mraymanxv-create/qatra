@@ -38,6 +38,7 @@ public class DropService extends AccessibilityService {
     private boolean dockBig;
     private long dockClosed;
     private long camLast;
+    private Motion motion;
 
     void resetDock() {
         if (dock == null) return;
@@ -74,6 +75,7 @@ public class DropService extends AccessibilityService {
         instance = this;
         if (dock == null) dock = new CornerDock(this);
         dock.changed();
+        if (motion == null) motion = new Motion(this);
         camSync();
         ClockWidget.watch(this);
         ClockWidget.updateAll(this);
@@ -97,6 +99,7 @@ public class DropService extends AccessibilityService {
         removeCamCatcher();
         removeCamFx();
         removeDockBar();
+        if (motion != null) motion.remove();
         if (dock != null) dock.remove();
         try { if (bt != null) unregisterReceiver(bt); } catch (Throwable ignored) { }
         if (listening) {
@@ -109,6 +112,8 @@ public class DropService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (motion != null) motion.onEvent(event);
+        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) return;
         if (dock != null) dock.changed();
         main.removeCallbacks(camSyncRun);
         main.postDelayed(camSyncRun, 350);
@@ -364,6 +369,10 @@ public class DropService extends AccessibilityService {
             lastError = "شحن: " + e;
             return lastError;
         }
+    }
+
+    void previewMotion(boolean open) {
+        if (motion != null) motion.play(open, getPackageName(), null);
     }
 
     // دوامة الفتح
