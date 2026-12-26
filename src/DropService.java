@@ -113,7 +113,8 @@ public class DropService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (motion != null) motion.onEvent(event);
-        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) return;
+        int type = event.getEventType();
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED || type == AccessibilityEvent.TYPE_VIEW_SCROLLED) return;
         if (dock != null) dock.changed();
         main.removeCallbacks(camSyncRun);
         main.postDelayed(camSyncRun, 350);
@@ -372,7 +373,7 @@ public class DropService extends AccessibilityService {
     }
 
     void previewMotion(boolean open) {
-        if (motion != null) motion.play(open, getPackageName(), null);
+        if (motion != null) motion.preview(open);
     }
 
     // دوامة الفتح

@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.Gravity;
@@ -15,7 +16,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-// صفحة الحركات: نمط للفتح ونمط للإغلاق مع معاينة حية لكل واحد
+import java.util.ArrayList;
+import java.util.List;
+
+// صفحة الحركات: معاينة حية للجاذبية الهادئة
 public class MotionActivity extends Activity {
     private SharedPreferences prefs;
 
@@ -39,8 +43,24 @@ public class MotionActivity extends Activity {
                 build();
             }
         }), Ui.lp(this, 14));
-        section(box, "عند الفتح", "mo_open", true, 0);
-        section(box, "عند الإغلاق", "mo_close", false, 1);
+        final Preview view = new Preview(this);
+        box.addView(view, new LinearLayout.LayoutParams(-1, Ui.dp(this, 400)));
+        LinearLayout row = new LinearLayout(this);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        for (int i = 0; i < 2; i++) {
+            final boolean open = i == 0;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.setMargins(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+            row.addView(Ui.button(this, open ? "جرّب الفتح" : "جرّب الإغلاق", false, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    DropService sv = DropService.instance;
+                    if (sv == null) Toast.makeText(MotionActivity.this, "فعّل خدمة FLUX من إعدادات إمكانية الوصول", Toast.LENGTH_LONG).show();
+                    else sv.previewMotion(open);
+                }
+            }), lp);
+        }
+        box.addView(row, Ui.lp(this, 12));
         box.addView(Ui.text(this, "السرعة", 20, Color.WHITE, true), Ui.lp(this, 24));
         box.addView(Ui.chips(this, new String[]{"سريعة", "عادية", "سينمائية"}, prefs.getInt("mo_speed", 1), new Ui.Choose() {
             @Override
@@ -51,78 +71,52 @@ public class MotionActivity extends Activity {
         setContentView(Ui.page(this, box));
     }
 
-    private void section(LinearLayout box, String name, final String key, final boolean open, int def) {
-        box.addView(Ui.text(this, name, 20, Color.WHITE, true), Ui.lp(this, 24));
-        LinearLayout row = new LinearLayout(this);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        int chosen = prefs.getInt(key, def);
-        for (int i = 0; i < MotionArt.NAMES.length; i++) {
-            final int k = i;
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 10));
-            card.setBackground(Ui.glass(this, i == chosen ? 0x668A5BFF : 0x1FFFFFFF, i == chosen ? 0xFFB9A2FF : 0x44FFFFFF, 24));
-            card.addView(new Preview(this, k, open), new LinearLayout.LayoutParams(-1, Ui.dp(this, 210)));
-            TextView t = Ui.text(this, (i == chosen ? "✓ " : "") + MotionArt.NAMES[i], 14, Color.WHITE, i == chosen);
-            t.setGravity(Gravity.CENTER);
-            card.addView(t, Ui.lp(this, 8));
-            card.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    prefs.edit().putInt(key, k).apply();
-                    DropService sv = DropService.instance;
-                    if (sv == null) Toast.makeText(MotionActivity.this, "فعّل خدمة FLUX من إعدادات إمكانية الوصول", Toast.LENGTH_LONG).show();
-                    else sv.previewMotion(open);
-                    build();
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            lp.setMargins(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
-            row.addView(card, lp);
-        }
-        box.addView(row, Ui.lp(this, 10));
-    }
-
-    // هاتف صغير يعيد الحركة باستمرار
+    // هاتف صغير يعيد الفتح ثم الإغلاق
     private static final class Preview extends View {
         private final MotionArt art = new MotionArt();
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clip = new Path();
-        private final int style;
-        private final boolean open;
+        private final MotionIcons icons;
+        private List<MotionArt.Item> items;
 
-        Preview(Context c, int style, boolean open) {
+        Preview(Context c) {
             super(c);
-            this.style = style;
-            this.open = open;
+            icons = new MotionIcons(c);
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight();
-            float u = w / 400f;
-            clip.reset();
-            clip.addRoundRect(0, 0, w, h, 40 * u, 40 * u, Path.Direction.CW);
+            float h = getHeight(), w = h * 0.5f;
+            if (items == null) items = icons.demo(w, h, w * 0.16f);
+            if (items.size() < 10) return;
             c.save();
+            c.translate((getWidth() - w) / 2f, 0);
+            clip.reset();
+            clip.addRoundRect(0, 0, w, h, w * 0.1f, w * 0.1f, Path.Direction.CW);
             c.clipPath(clip);
-            long now = SystemClock.uptimeMillis() % 1700;
-            float t = Math.min(1f, now / 900f);
-            boolean app = open == (t > 0.45f);
-            p.setColor(app ? 0xFFF1EEFF : 0xFF1B1540);
+            long now = SystemClock.uptimeMillis() % 4400;
+            boolean open = now < 2200;
+            float t = Math.min(1f, (now % 2200) / 1500f);
+            boolean app = open ? t > 0.7f : t < 0.1f;
+            p.setColor(app ? 0xFFF4F1EA : 0xFF1C2233);
             c.drawRect(0, 0, w, h, p);
-            for (int i = 0; i < 6; i++) {
-                if (app) {
-                    p.setColor(0xFFD6D0F0);
-                    c.drawRoundRect(w * 0.1f, h * (0.14f + i * 0.13f), w * 0.9f, h * (0.22f + i * 0.13f), 20 * u, 20 * u, p);
-                } else {
-                    p.setColor(i == 4 ? 0xFF25D366 : (i % 2 == 0 ? 0xFF5CF2FF : 0xFFFF6FC0));
-                    float x = w * (0.2f + (i % 3) * 0.3f), y = h * (0.62f + (i / 3) * 0.18f);
-                    c.drawRoundRect(x - 40 * u, y - 40 * u, x + 40 * u, y + 40 * u, 24 * u, 24 * u, p);
+            MotionArt.Item sel = items.get(9);
+            if (app) {
+                p.setColor(0xFFE2DDD2);
+                for (int i = 0; i < 5; i++) {
+                    c.drawRoundRect(w * 0.08f, h * (0.14f + i * 0.15f), w * 0.92f, h * (0.25f + i * 0.15f), w * 0.05f, w * 0.05f, p);
+                }
+            } else if (t >= 1) {
+                p.setColor(0xFFFFFFFF);
+                for (MotionArt.Item i : items) {
+                    c.drawBitmap(i.icon, null, new RectF(i.x - i.size / 2, i.y - i.size / 2, i.x + i.size / 2, i.y + i.size / 2), p);
                 }
             }
-            if (t < 1) art.draw(c, w, h, open ? w * 0.5f : w * 0.5f, open ? h * 0.8f : h * 0.04f, t, open, style, 0xFF25B89A, u * 1.6f);
-            p.setColor(0xFF000000);
-            c.drawCircle(w / 2f, h * 0.04f, 9 * u, p);
+            if (t < 1) {
+                List<MotionArt.Item> others = new ArrayList<>(items);
+                others.remove(sel);
+                art.draw(c, w, h, others, sel, t, open);
+            }
             c.restore();
             postInvalidateOnAnimation();
         }

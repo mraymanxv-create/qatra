@@ -260,7 +260,7 @@ final class OrbitView extends View {
     private void motion(Canvas c, float x, float y, float k) {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
-        int[] col = {0xFF5CF2FF, 0xFFB28CFF, 0xFFFF6FC0};
+        int[] col = {0xFFE8CE96, 0xFFFFFFFF, 0xFFE8CE96};
         for (int i = 0; i < 3; i++) {
             float r = (27 - i * 9) * k;
             p.setStrokeWidth(5 * k);

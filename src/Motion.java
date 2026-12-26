@@ -8,70 +8,115 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.Surface;
 import android.view.View;
-import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
 
 // يلتقط فتح التطبيقات وإغلاقها ويشغّل الحركة فوق الشاشة
 final class Motion {
-    static final int[] SPEEDS = {300, 450, 750};
+    static final int[] SPEEDS = {800, 1150, 1600};
 
     private final AccessibilityService s;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final HashMap<String, String> labels = new HashMap<>();
+    private final MotionIcons icons;
     private final MotionArt art = new MotionArt();
-    private long labelsAt;
+    private List<MotionArt.Item> page = new ArrayList<>(); // أيقونات الصفحة الظاهرة
     private String home = "", current = "", tapped = "";
-    private long tappedAt, playedAt;
+    private long tappedAt;
     private View view;
 
     Motion(AccessibilityService s) {
         this.s = s;
+        icons = new MotionIcons(s);
         try {
             ResolveInfo r = s.getPackageManager().resolveActivity(
                     new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
             if (r != null) home = r.activityInfo.packageName;
         } catch (Throwable ignored) { }
-        loadLabels();
     }
 
     private SharedPreferences prefs() {
         return s.getSharedPreferences("qatra", Context.MODE_PRIVATE);
     }
 
-    private void loadLabels() {
-        labelsAt = SystemClock.uptimeMillis();
+    private float density() {
+        return s.getResources().getDisplayMetrics().density;
+    }
+
+    private final Runnable rescan = new Runnable() {
+        @Override
+        public void run() {
+            List<MotionArt.Item> found = scan();
+            if (found.size() > 2) page = found;
+        }
+    };
+
+    private void rescanSoon(int delay) {
+        main.removeCallbacks(rescan);
+        main.postDelayed(rescan, delay);
+    }
+
+    // نقرأ أماكن الأيقونات من الصفحة الرئيسية نفسها
+    private List<MotionArt.Item> scan() {
+        List<MotionArt.Item> list = new ArrayList<>();
         try {
-            PackageManager pm = s.getPackageManager();
-            labels.clear();
-            for (ResolveInfo r : pm.queryIntentActivities(
-                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
-                labels.put(String.valueOf(r.loadLabel(pm)).trim(), r.activityInfo.packageName);
+            icons.refresh();
+            AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            if (root != null && home.contentEquals(String.valueOf(root.getPackageName()))) {
+                Rect screen = s.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+                collect(root, screen, list, 0);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable t) {
+            DropService.lastError = "الحركات: " + t;
+        }
+        return list;
+    }
+
+    private void collect(AccessibilityNodeInfo n, Rect screen, List<MotionArt.Item> list, int depth) {
+        if (n == null || depth > 14 || list.size() >= 40) return;
+        if (n.isVisibleToUser()) {
+            String pkg = icons.match(n.getText());
+            if (pkg == null) pkg = icons.match(n.getContentDescription());
+            if (pkg != null) {
+                Rect r = new Rect();
+                n.getBoundsInScreen(r);
+                if (!r.isEmpty() && screen.contains(r.centerX(), r.centerY()) && r.width() < screen.width() / 2) {
+                    list.add(item(pkg, r));
+                    return;
+                }
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), screen, list, depth + 1);
+    }
+
+    // مستطيل الأيقونة يشمل اسمها غالباً، فنرفع المركز قليلاً
+    private MotionArt.Item item(String pkg, Rect r) {
+        float d = density();
+        float size = Math.min(56 * d, r.width() * 0.82f);
+        float y = r.height() > 76 * d ? r.exactCenterY() - 9 * d : r.exactCenterY();
+        return new MotionArt.Item(r.exactCenterX(), y, size, icons.icon(pkg), pkg);
     }
 
     void onEvent(AccessibilityEvent e) {
         try {
             if (!prefs().getBoolean("fx_motion", true) || e.getPackageName() == null) return;
             String pkg = e.getPackageName().toString();
-            if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            int type = e.getEventType();
+            if (type == AccessibilityEvent.TYPE_VIEW_CLICKED) {
                 if (pkg.equals(home)) tap(e);
-            } else if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            } else if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+                if (pkg.equals(home)) rescanSoon(450);
+            } else if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 window(pkg, String.valueOf(e.getClassName()));
             }
         } catch (Throwable t) {
@@ -79,37 +124,43 @@ final class Motion {
         }
     }
 
-    // لمسة أيقونة في الصفحة الرئيسية أو قائمة التطبيقات: نبدأ فوراً دون انتظار
+    // لمسة أيقونة: نبدأ فوراً بالأماكن المحفوظة
     private void tap(AccessibilityEvent e) {
-        String name = null;
-        if (e.getContentDescription() != null) name = match(e.getContentDescription().toString());
-        for (int i = 0; name == null && i < e.getText().size(); i++) name = match(e.getText().get(i).toString());
-        if (name == null) return;
-        tapped = labels.get(name);
+        String pkg = icons.match(e.getContentDescription());
+        for (int i = 0; pkg == null && i < e.getText().size(); i++) pkg = icons.match(e.getText().get(i));
+        if (pkg == null) return;
+        tapped = pkg;
         tappedAt = SystemClock.uptimeMillis();
+        main.removeCallbacks(rescan);
         Rect r = new Rect();
         AccessibilityNodeInfo node = e.getSource();
         if (node != null) node.getBoundsInScreen(r);
-        play(true, tapped, r.isEmpty() ? null : r);
+        MotionArt.Item sel = r.isEmpty() ? null : item(pkg, r);
+        // إن لم تطابق الأماكن المحفوظة هذه اللمسة فالصفحة تغيّرت
+        if (sel != null && !near(page, sel)) page = scan();
+        play(true, pkg, sel, page);
     }
 
-    private String match(String text) {
-        String t = text.trim();
-        if (labels.containsKey(t)) return t;
-        int cut = t.indexOf(',');
-        if (cut > 0 && labels.containsKey(t.substring(0, cut).trim())) return t.substring(0, cut).trim();
-        if (SystemClock.uptimeMillis() - labelsAt > 60000) loadLabels(); // تطبيق جديد
-        return null;
+    private boolean near(List<MotionArt.Item> list, MotionArt.Item a) {
+        for (MotionArt.Item b : list) {
+            if (b.pkg.equals(a.pkg) && Math.hypot(a.x - b.x, a.y - b.y) < a.size) return true;
+        }
+        return false;
     }
 
     private void window(String pkg, String cls) {
         if (pkg.equals(home)) {
             if (cls.contains("Recents")) return;
-            if (!current.isEmpty() && !current.equals(home)) play(false, current, null);
+            if (!current.isEmpty() && !current.equals(home)) {
+                List<MotionArt.Item> now = scan();
+                if (now.size() > 2) page = now;
+                play(false, current, null, page);
+            }
             current = home;
+            rescanSoon(700);
             return;
         }
-        if (!labels.containsValue(pkg)) return; // الكيبورد ولوحة الإشعارات وغيرها
+        if (!icons.launchable(pkg)) return; // الكيبورد ولوحة الإشعارات وغيرها
         boolean activity = true;
         try {
             s.getPackageManager().getActivityInfo(new ComponentName(pkg, cls), 0);
@@ -120,64 +171,37 @@ final class Motion {
         if (!activity && (pkg.equals(s.getPackageName()) || !current.equals(home))) return;
         if (pkg.equals(current)) return;
         current = pkg;
-        boolean done = pkg.equals(tapped) && SystemClock.uptimeMillis() - tappedAt < 2500;
+        main.removeCallbacks(rescan);
+        boolean done = pkg.equals(tapped) && SystemClock.uptimeMillis() - tappedAt < 3000;
         tapped = "";
-        if (!done) play(true, pkg, null);
+        // فُتح من إشعار أو من تطبيق آخر: الأيقونة وحدها في الوسط
+        if (!done) play(true, pkg, null, new ArrayList<MotionArt.Item>());
     }
 
-    static int colorOf(Context c, String pkg) {
-        try {
-            Drawable d = c.getPackageManager().getApplicationIcon(pkg);
-            Bitmap b = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
-            d.setBounds(0, 0, 16, 16);
-            d.draw(new Canvas(b));
-            float r = 0, g = 0, bl = 0, n = 0;
-            float[] hsv = new float[3];
-            for (int x = 0; x < 16; x++) {
-                for (int y = 0; y < 16; y++) {
-                    int px = b.getPixel(x, y);
-                    Color.colorToHSV(px, hsv);
-                    if (Color.alpha(px) < 200 || hsv[1] < 0.3f || hsv[2] < 0.3f) continue;
-                    r += Color.red(px);
-                    g += Color.green(px);
-                    bl += Color.blue(px);
-                    n++;
-                }
-            }
-            if (n > 6) return Color.rgb((int) (r / n), (int) (g / n), (int) (bl / n));
-        } catch (Throwable ignored) { }
-        return 0xFF7A4DFF;
+    void preview(boolean open) {
+        Rect screen = s.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        List<MotionArt.Item> demo = icons.demo(screen.width(), screen.height(), 56 * density());
+        if (demo.size() > 9) play(open, demo.get(9).pkg, demo.get(9), demo);
     }
 
-    void play(final boolean open, String pkg, Rect from) {
+    private void play(final boolean open, String pkg, MotionArt.Item at, List<MotionArt.Item> all) {
         KeyguardManager keys = s.getSystemService(KeyguardManager.class);
         if (keys != null && keys.isKeyguardLocked()) return;
-        long now = SystemClock.uptimeMillis();
-        if (open && from == null && now - playedAt < 250) return;
-        playedAt = now;
         remove();
-
         final WindowManager wm = s.getSystemService(WindowManager.class);
-        final Rect screen = wm.getMaximumWindowMetrics().getBounds();
-        float cx = screen.width() / 2f, cy = screen.height() / 2f;
-        if (from != null) {
-            cx = from.exactCenterX();
-            cy = from.exactCenterY();
-        } else if (wm.getDefaultDisplay().getRotation() == Surface.ROTATION_0) {
-            // من الكاميرا وإليها
-            WindowInsets in = wm.getMaximumWindowMetrics().getWindowInsets();
-            Rect n = in.getDisplayCutout() == null ? null : in.getDisplayCutout().getBoundingRectTop();
-            cy = 20 * s.getResources().getDisplayMetrics().density;
-            if (n != null && !n.isEmpty()) {
-                cx = n.exactCenterX();
-                cy = n.exactCenterY();
-            }
+        Rect screen = wm.getMaximumWindowMetrics().getBounds();
+        if (at == null) {
+            for (MotionArt.Item i : all) if (i.pkg.equals(pkg)) at = i;
         }
-        final float ox = cx, oy = cy;
-        final int style = prefs().getInt(open ? "mo_open" : "mo_close", open ? 0 : 1);
-        final int color = colorOf(s, pkg);
+        if (at == null) {
+            at = new MotionArt.Item(screen.width() / 2f, screen.height() / 2f, 72 * density(), icons.icon(pkg), pkg);
+        }
+        final MotionArt.Item sel = at;
+        final List<MotionArt.Item> others = new ArrayList<>();
+        for (MotionArt.Item i : all) {
+            if (Math.hypot(i.x - sel.x, i.y - sel.y) > sel.size / 2) others.add(i);
+        }
         final int time = SPEEDS[Math.max(0, Math.min(2, prefs().getInt("mo_speed", 1)))];
-        final float u = s.getResources().getDisplayMetrics().density;
 
         View v = new View(s) {
             private long start;
@@ -196,7 +220,7 @@ final class Motion {
                     });
                     return;
                 }
-                art.draw(c, getWidth(), getHeight(), ox, oy, t, open, style, color, u);
+                art.draw(c, getWidth(), getHeight(), others, sel, t, open);
                 postInvalidateOnAnimation();
             }
         };
