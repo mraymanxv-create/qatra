@@ -86,6 +86,7 @@ public class DropService extends AccessibilityService {
             filter.addAction(Intent.ACTION_USER_PRESENT);
             registerReceiver(power, filter);
             listening = true;
+            NowBar.start(this);
         }
     }
 
@@ -104,6 +105,7 @@ public class DropService extends AccessibilityService {
         try { if (bt != null) unregisterReceiver(bt); } catch (Throwable ignored) { }
         if (listening) {
             unregisterReceiver(power);
+            NowBar.stop(this);
             listening = false;
         }
         instance = null;

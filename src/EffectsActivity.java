@@ -105,6 +105,14 @@ public class EffectsActivity extends Activity {
             }
         });
 
+        toggle("fx_now", "Now Bar: مواعيدي القادمة");
+        button("تجربة Now Bar", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                tryNowBar();
+            }
+        });
+
         TextView note = text("إذا لم تظهر التأثيرات: أوقف إمكانية الوصول لـ FLUX ثم شغّلها من جديد.", 13);
         note.setAlpha(0.55f);
         note.setPadding(0, dp(24), 0, 0);
@@ -203,6 +211,11 @@ public class EffectsActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
+        if (code == 8) {
+            if (res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) tryNowBar();
+            else Toast.makeText(this, "اسمح بالإشعارات لـ FLUX من الإعدادات", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (DropService.instance != null) DropService.instance.watchBluetooth();
     }
 
@@ -274,6 +287,16 @@ public class EffectsActivity extends Activity {
             VolumeView.paint(c, w, h, d, 0.62f, mode, 0f, 1.7f);
         }
         return b;
+    }
+
+    private void tryNowBar() {
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
+            return;
+        }
+        NowBar.test(this);
+        Toast.makeText(this, "أقفل الشاشة الآن ثم أضئها", Toast.LENGTH_LONG).show();
     }
 
     private boolean ready() {
