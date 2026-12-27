@@ -66,6 +66,10 @@ public class CornerActivity extends Activity {
                 apply();
             }
         });
+        if (!Profile.samsung()) {
+            first.setVisibility(View.GONE);
+            second.setVisibility(View.GONE);
+        }
         labels();
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);

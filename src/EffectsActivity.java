@@ -34,6 +34,7 @@ public class EffectsActivity extends Activity {
         super.onCreate(saved);
         d = getResources().getDisplayMetrics().density;
         prefs = getSharedPreferences("qatra", MODE_PRIVATE);
+        shownWho = Profile.who(this);
 
         box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -43,6 +44,12 @@ public class EffectsActivity extends Activity {
         TextView title = text("التأثيرات", 36);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         box.addView(title);
+        button("👤  أنت وهاتفك", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(EffectsActivity.this, SetupActivity.class));
+            }
+        });
         pickPanel();
         slider();
         int pw = getResources().getDisplayMetrics().widthPixels - dp(44);
@@ -106,27 +113,29 @@ public class EffectsActivity extends Activity {
         });
 
         toggle("fx_now", "Now Bar: مواعيدي القادمة");
-        button("تجربة: قبل الحصة", new View.OnClickListener() {
+        button(Profile.student(this) ? "تجربة: قبل الحصة" : "تجربة: قبل الموعد", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 nowKind = 0;
                 tryNowBar();
             }
         });
-        button("تجربة: أثناء الحصة", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                nowKind = 1;
-                tryNowBar();
-            }
-        });
-        button("تجربة: ملخص الصباح", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                nowKind = 2;
-                tryNowBar();
-            }
-        });
+        if (Profile.student(this)) {
+            button("تجربة: أثناء الحصة", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    nowKind = 1;
+                    tryNowBar();
+                }
+            });
+            button("تجربة: ملخص الصباح", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    nowKind = 2;
+                    tryNowBar();
+                }
+            });
+        }
 
         TextView note = text("إذا لم تظهر التأثيرات: أوقف إمكانية الوصول لـ FLUX ثم شغّلها من جديد.", 13);
         note.setAlpha(0.55f);
@@ -141,6 +150,14 @@ public class EffectsActivity extends Activity {
         root.addView(new LiquidBg(this, new int[]{0xFF3A1B7A, 0xFF150F3A, 0xFF06050F}));
         root.addView(scroll);
         setContentView(root);
+    }
+
+    private int shownWho;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (shownWho != Profile.who(this)) recreate();
     }
 
     // بطاقة ميزة: صورة توضيحية ، لمسة = تشغيل/إيقاف ، ▶ = تجربة

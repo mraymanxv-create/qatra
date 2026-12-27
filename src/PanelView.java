@@ -28,6 +28,7 @@ final class PanelView extends View {
     private static final String[] TITLES = {"ملاحظاتي", "جدولي", "تذكيراتي", "اقرأ صورة"};
     private static final int[] ACCENT = {0xFFFFD27A, 0xFF7CF7E0, 0xFFFF8AD8, 0xFFB28CFF};
 
+    private final int[] items;
     private final Host host;
     private final Rect src;
     private final float d;
@@ -46,6 +47,7 @@ final class PanelView extends View {
     PanelView(Context c, Rect src, Host host) {
         super(c);
         this.src = src;
+        items = Profile.student(c) ? new int[]{0, 1, 2, 3} : new int[]{0, 2};
         this.host = host;
         d = c.getResources().getDisplayMetrics().density;
         Random r = new Random(11);
@@ -90,7 +92,8 @@ final class PanelView extends View {
         }
         float m = 16 * d, pad = 18 * d, th = 74 * d, gap = 10 * d;
         float pw = Math.min(w - 2 * m, 320 * d);
-        float contentH = 2 * th + gap;
+        int rows = items.length / 2;
+        float contentH = rows * th + (rows - 1) * gap;
         float top, bottom, contentTop;
         if (cy < h * 0.5f) {
             top = cy - holeR * 0.45f;
@@ -104,9 +107,11 @@ final class PanelView extends View {
         float left = Math.max(m, Math.min(cx - pw / 2, w - m - pw));
         panel.set(left, top, left + pw, bottom);
         float tw = (pw - 2 * pad - gap) / 2;
-        for (int i = 0; i < 4; i++) {
-            float x = left + pad + (i % 2) * (tw + gap);
-            float y = contentTop + (i / 2) * (th + gap);
+        for (RectF r : tiles) r.setEmpty();
+        for (int k = 0; k < items.length; k++) {
+            int i = items[k];
+            float x = left + pad + (k % 2) * (tw + gap);
+            float y = contentTop + (k / 2) * (th + gap);
             tiles[i].set(x, y, x + tw, y + th);
         }
         shape.reset();
@@ -283,7 +288,7 @@ final class PanelView extends View {
 
     private void content(Canvas c) {
         p.setTextAlign(Paint.Align.CENTER);
-        for (int i = 0; i < 4; i++) {
+        for (int i : items) {
             RectF r = tiles[i];
             p.setStyle(Paint.Style.FILL);
             p.setShader(null);

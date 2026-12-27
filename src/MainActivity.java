@@ -91,6 +91,11 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         if (Dev.name(this).isEmpty()) root.addView(nameScreen(root), new FrameLayout.LayoutParams(-1, -1));
+        else if (saved == null && !Profile.chosen(this)) setup();
+    }
+
+    private void setup() {
+        if (!Profile.chosen(this)) startActivity(new Intent(this, SetupActivity.class));
     }
 
     // شاشة الاسم الإجبارية عند أول فتح
@@ -126,6 +131,7 @@ public class MainActivity extends Activity {
                 }
                 Dev.save(MainActivity.this, n);
                 root.removeView(o);
+                setup();
             }
         }), Ui.lp(this, 22));
         o.addView(col, new FrameLayout.LayoutParams(-1, -1));

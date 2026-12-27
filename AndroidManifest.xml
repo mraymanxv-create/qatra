@@ -20,6 +20,7 @@
     </activity>
     <receiver android:name=".NowAction" android:exported="false"/>
     <receiver android:name=".InstallReceiver" android:exported="false"/>
+    <activity android:name=".SetupActivity" android:exported="false"/>
     <activity android:name=".NotifActivity" android:exported="false"/>
     <activity android:name=".EffectsActivity" android:exported="false"/>
     <activity android:name=".CornerActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>

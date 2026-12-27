@@ -35,6 +35,8 @@ import java.util.List;
 // زر اللؤلؤة المجوفة في أقصى الأسفل، وعمود الاختصارات الزجاجي
 final class CornerDock {
     private static final String[] LABELS = {"الكيبورد", "تقسيم", "ثنائي", "لقطة", "الإشعارات", "تشغيل", "قفل"};
+    // تقسيم وثنائي يعتمدان على حركات سامسونج
+    private static final int[] ITEMS = Profile.samsung() ? new int[]{0, 1, 2, 3, 4, 5, 6} : new int[]{0, 3, 4, 5, 6};
     private static final int ORB = 46, MINI = 28, COL = 58, STEP = 50;
 
     private final AccessibilityService s;
@@ -182,7 +184,7 @@ final class CornerDock {
             return;
         }
         column = new Column(s);
-        int h = (int) ((LABELS.length * STEP + 12) * d);
+        int h = (int) ((ITEMS.length * STEP + 12) * d);
         try {
             s.getSystemService(WindowManager.class).addView(column,
                     params((int) (COL * d), h, bottomGap() + (int) ((ORB + 4) * d)));
@@ -461,8 +463,9 @@ final class CornerDock {
             p.setStrokeWidth(d);
             p.setColor(0x55FFFFFF);
             c.drawRoundRect(new RectF(1, 1, w - 1, getHeight() - 1), 29 * d, 29 * d, p);
-            for (int i = 0; i < LABELS.length; i++) {
-                float cy = (6 + i * STEP + 19) * d;
+            for (int k = 0; k < ITEMS.length; k++) {
+                int i = ITEMS[k];
+                float cy = (6 + k * STEP + 19) * d;
                 c.save();
                 c.translate(w / 2f, cy);
                 p.setStyle(Paint.Style.STROKE);
@@ -550,7 +553,7 @@ final class CornerDock {
                 });
             } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
                 int i = (int) ((e.getY() / d - 6) / STEP);
-                if (i >= 0 && i < LABELS.length) CornerDock.this.run(i);
+                if (i >= 0 && i < ITEMS.length) CornerDock.this.run(ITEMS[i]);
             }
             return true;
         }

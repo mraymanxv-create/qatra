@@ -90,6 +90,7 @@ final class Store {
 
     // أقرب حصة قادمة: {المادة، "من – إلى"، اليوم، وقت البداية} أو null
     static String[] nextLesson(Context c) {
+        if (!Profile.student(c)) return null;
         JSONArray a = arr(c, "tt");
         Calendar now = Calendar.getInstance();
         int today = now.get(Calendar.DAY_OF_WEEK);

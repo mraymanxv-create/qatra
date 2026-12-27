@@ -120,7 +120,7 @@ final class NowBar {
         java.util.ArrayList<String> names = new java.util.ArrayList<String>();
         int count = 0, first = -1;
         String firstName = "";
-        JSONArray lessons = Store.arr(c, "tt");
+        JSONArray lessons = Profile.student(c) ? Store.arr(c, "tt") : new JSONArray();
         for (int i = 0; i < lessons.length(); i++) {
             JSONObject o = lessons.optJSONObject(i);
             if (o == null || o.optInt("d") != today) continue;
@@ -214,7 +214,7 @@ final class NowBar {
             Store.sp(c).edit().putLong("now_demo", now + 2 * MINUTE).remove("now_key")
                     .remove("now_snooze_until").apply();
             String[] next = Store.nextLesson(c);
-            String name = next == null ? "حصة تجريبية" : next[0];
+            String name = next != null ? next[0] : (Profile.student(c) ? "حصة تجريبية" : "موعد تجريبي");
             Card k;
             if (kind == 2) {
                 k = summary("demo" + now, 3, 480, name, now + 2 * MINUTE);
@@ -293,7 +293,7 @@ final class NowBar {
         long now = System.currentTimeMillis();
         boolean counting = k.target > now;
         boolean close = counting && k.target - now <= 5 * MINUTE;
-        PendingIntent open = PendingIntent.getActivity(c, ID, new Intent(c, TimetableActivity.class),
+        PendingIntent open = PendingIntent.getActivity(c, ID, new Intent(c, Profile.student(c) ? TimetableActivity.class : RemindersActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Bundle live = new Bundle();
         live.putBoolean("android.requestPromotedOngoing", true);
