@@ -21,6 +21,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 // يلتقط فتح التطبيقات وإغلاقها ويشغّل الحركة فوق الشاشة
 final class Motion {
@@ -31,7 +32,7 @@ final class Motion {
     private final MotionIcons icons;
     private final MotionArt art = new MotionArt();
     private List<MotionArt.Item> page = new ArrayList<>(); // أيقونات الصفحة الظاهرة
-    private String home = "", current = "", tapped = "";
+    private String home = "", current = "";
     private long tappedAt;
     private View view;
 
@@ -66,13 +67,18 @@ final class Motion {
         main.postDelayed(rescan, delay);
     }
 
-    // نقرأ أماكن الأيقونات من الصفحة الرئيسية نفسها
+    private AccessibilityNodeInfo homeRoot() {
+        AccessibilityNodeInfo root = s.getRootInActiveWindow();
+        return root != null && home.contentEquals(String.valueOf(root.getPackageName())) ? root : null;
+    }
+
+    // نقرأ أماكن الأيقونات من الصفحة الرئيسية نفسها. فارغة في شاشة التطبيقات المفتوحة
     private List<MotionArt.Item> scan() {
         List<MotionArt.Item> list = new ArrayList<>();
         try {
             icons.refresh();
-            AccessibilityNodeInfo root = s.getRootInActiveWindow();
-            if (root != null && home.contentEquals(String.valueOf(root.getPackageName()))) {
+            AccessibilityNodeInfo root = homeRoot();
+            if (root != null && !recents(root, 0)) {
                 Rect screen = s.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
                 collect(root, screen, list, 0);
             }
@@ -82,15 +88,50 @@ final class Motion {
         return list;
     }
 
+    // شاشة التطبيقات المفتوحة في الخلفية
+    private boolean recents(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 14) return false;
+        if (n.isVisibleToUser()) {
+            String id = String.valueOf(n.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+            if (id.contains("recents") || id.contains("overview_panel") || id.contains("task_view")
+                    || id.contains("taskview") || id.contains("clear_all") || id.contains("close_all")) return true;
+            String text = String.valueOf(n.getText() != null ? n.getText() : n.getContentDescription()).trim();
+            if (text.equalsIgnoreCase("Close all") || text.equalsIgnoreCase("Tout fermer")
+                    || text.equals("إغلاق الكل") || text.equals("إغلاق الجميع")) return true;
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            if (recents(n.getChild(i), depth + 1)) return true;
+        }
+        return false;
+    }
+
+    // محتوى الويدج يأتي من تطبيقه لا من الصفحة الرئيسية
+    private boolean widget(AccessibilityNodeInfo n) {
+        for (int i = 0; n != null && i < 8; i++, n = n.getParent()) {
+            if (String.valueOf(n.getClassName()).contains("WidgetHostView")) return true;
+            String id = n.getViewIdResourceName();
+            if (id != null && !id.startsWith(home + ":") && !id.startsWith("android:")
+                    && !id.contains("launcher")) return true;
+        }
+        return false;
+    }
+
+    // الأيقونة صغيرة ، وما كان أكبر من ذلك فهو ويدج
+    private boolean iconSized(Rect r) {
+        float d = density();
+        return !r.isEmpty() && r.width() <= 130 * d && r.height() <= 150 * d;
+    }
+
     private void collect(AccessibilityNodeInfo n, Rect screen, List<MotionArt.Item> list, int depth) {
         if (n == null || depth > 14 || list.size() >= 40) return;
+        if (String.valueOf(n.getClassName()).contains("WidgetHostView")) return;
         if (n.isVisibleToUser()) {
             String pkg = icons.match(n.getText());
             if (pkg == null) pkg = icons.match(n.getContentDescription());
             if (pkg != null) {
                 Rect r = new Rect();
                 n.getBoundsInScreen(r);
-                if (!r.isEmpty() && screen.contains(r.centerX(), r.centerY()) && r.width() < screen.width() / 2) {
+                if (iconSized(r) && screen.contains(r.centerX(), r.centerY()) && !widget(n)) {
                     list.add(item(pkg, r));
                     return;
                 }
@@ -128,18 +169,47 @@ final class Motion {
     private void tap(AccessibilityEvent e) {
         String pkg = icons.match(e.getContentDescription());
         for (int i = 0; pkg == null && i < e.getText().size(); i++) pkg = icons.match(e.getText().get(i));
-        if (pkg == null) return;
-        tapped = pkg;
-        tappedAt = SystemClock.uptimeMillis();
-        main.removeCallbacks(rescan);
-        Rect r = new Rect();
         AccessibilityNodeInfo node = e.getSource();
-        if (node != null) node.getBoundsInScreen(r);
-        MotionArt.Item sel = r.isEmpty() ? null : item(pkg, r);
+        if (pkg == null || node == null || widget(node)) return;
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (!iconSized(r)) return;
+        AccessibilityNodeInfo root = homeRoot();
+        if (root != null && recents(root, 0)) return;
+        main.removeCallbacks(rescan);
+        main.removeCallbacks(closing);
+        tappedAt = SystemClock.uptimeMillis();
+        MotionArt.Item sel = item(pkg, r);
         // إن لم تطابق الأماكن المحفوظة هذه اللمسة فالصفحة تغيّرت
-        if (sel != null && !near(page, sel)) page = scan();
+        if (!near(page, sel)) page = scan();
         play(true, pkg, sel, page);
     }
+
+    private String closingPkg = "";
+    private int tries;
+
+    // ننتظر لحظة لنعرف أين وصلنا. لا حركة إن لم تكن أيقونة التطبيق ظاهرة أمامنا
+    private final Runnable closing = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                List<MotionArt.Item> now = scan();
+                if (now.size() > 2) {
+                    page = now;
+                    for (MotionArt.Item i : now) {
+                        if (i.pkg.equals(closingPkg)) {
+                            play(false, closingPkg, i, now);
+                            return;
+                        }
+                    }
+                } else if (++tries < 3) {
+                    main.postDelayed(this, 90);
+                }
+            } catch (Throwable t) {
+                DropService.lastError = "الحركات: " + t;
+            }
+        }
+    };
 
     private boolean near(List<MotionArt.Item> list, MotionArt.Item a) {
         for (MotionArt.Item b : list) {
@@ -150,11 +220,12 @@ final class Motion {
 
     private void window(String pkg, String cls) {
         if (pkg.equals(home)) {
-            if (cls.contains("Recents")) return;
-            if (!current.isEmpty() && !current.equals(home)) {
-                List<MotionArt.Item> now = scan();
-                if (now.size() > 2) page = now;
-                play(false, current, null, page);
+            if (SystemClock.uptimeMillis() - tappedAt < 900) return; // أحداث تسبق فتح التطبيق
+            if (!current.isEmpty() && !current.equals(home) && !cls.contains("Recents")) {
+                closingPkg = current;
+                tries = 0;
+                main.removeCallbacks(closing);
+                main.postDelayed(closing, 160);
             }
             current = home;
             rescanSoon(700);
@@ -169,13 +240,10 @@ final class Motion {
         }
         // نوافذ FLUX العائمة ليست فتحاً لتطبيق
         if (!activity && (pkg.equals(s.getPackageName()) || !current.equals(home))) return;
-        if (pkg.equals(current)) return;
+        // لا حركة هنا: الحركة عند ضغط الأيقونة فقط
         current = pkg;
         main.removeCallbacks(rescan);
-        boolean done = pkg.equals(tapped) && SystemClock.uptimeMillis() - tappedAt < 3000;
-        tapped = "";
-        // فُتح من إشعار أو من تطبيق آخر: الأيقونة وحدها في الوسط
-        if (!done) play(true, pkg, null, new ArrayList<MotionArt.Item>());
+        main.removeCallbacks(closing);
     }
 
     void preview(boolean open) {
