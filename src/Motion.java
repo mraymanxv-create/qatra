@@ -35,6 +35,7 @@ final class Motion {
     private String home = "", current = "";
     private long tappedAt;
     private View view;
+    private View watcher; // نافذة نقطة واحدة تنتبه لأي لمسة جديدة
 
     Motion(AccessibilityService s) {
         this.s = s;
@@ -225,6 +226,7 @@ final class Motion {
                 closingPkg = current;
                 tries = 0;
                 main.removeCallbacks(closing);
+                watch();
                 main.postDelayed(closing, 160);
             }
             current = home;
@@ -308,6 +310,7 @@ final class Motion {
         try {
             wm.addView(v, p);
             view = v;
+            watch();
             final View mine = v;
             // احتياط: لا تبقى النافذة أبداً
             main.postDelayed(new Runnable() {
@@ -316,6 +319,53 @@ final class Motion {
                     if (view == mine) remove();
                 }
             }, time + 800);
+        } catch (Throwable t) {
+            DropService.lastError = "الحركات: " + t;
+        }
+    }
+
+    // أي لمسة أو سحبة جديدة توقف الحركة فوراً
+    private final Runnable stop = new Runnable() {
+        @Override
+        public void run() {
+            main.removeCallbacks(closing);
+            remove();
+        }
+    };
+
+    private final Runnable unwatch = new Runnable() {
+        @Override
+        public void run() {
+            if (watcher == null) return;
+            try {
+                s.getSystemService(WindowManager.class).removeView(watcher);
+            } catch (Exception ignored) { }
+            watcher = null;
+        }
+    };
+
+    private void watch() {
+        main.removeCallbacks(unwatch);
+        unwatch.run();
+        View w = new View(s) {
+            @Override
+            public boolean onTouchEvent(android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE) main.post(stop);
+                return false;
+            }
+        };
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                1, 1,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                PixelFormat.TRANSLUCENT);
+        p.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+        try {
+            s.getSystemService(WindowManager.class).addView(w, p);
+            watcher = w;
+            main.postDelayed(unwatch, 3000);
         } catch (Throwable t) {
             DropService.lastError = "الحركات: " + t;
         }
