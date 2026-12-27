@@ -131,7 +131,7 @@ public class SearchConfigActivity extends Activity {
         done.setTextColor(Color.WHITE);
         done.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0x558A5BFF);
+        g.setColor(0x44FFFFFF);
         g.setStroke(dp(1), 0x99FFFFFF);
         g.setCornerRadius(dp(24));
         done.setBackground(g);

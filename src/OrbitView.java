@@ -82,9 +82,9 @@ final class OrbitView extends View {
         cy = h * 0.52f;
         ring = Math.min(w * 0.34f, h * 0.26f);
         bubble = ring * 0.3f;
-        back = new LinearGradient(0, 0, w, h, new int[]{0xFF3A1B7A, 0xFF150F3A, 0xFF06050F},
+        back = new LinearGradient(0, 0, w, h, new int[]{0xFF34363E, 0xFF0C0D11, 0xFF030304},
                 new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
-        glow = new RadialGradient(cx, cy, ring * 0.95f, 0x807A4DFF, 0x007A4DFF, Shader.TileMode.CLAMP);
+        glow = new RadialGradient(cx, cy, ring * 0.95f, 0x55FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
     }
 
     private void step() {
@@ -179,7 +179,7 @@ final class OrbitView extends View {
             c.drawCircle(x, y, r, p);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth((near > 0.92f ? 3.5f : 1.5f) * d);
-            p.setColor(near > 0.92f ? 0xFF9B7BFF : (i == 0 ? 0xAAB28CFF : 0x55FFFFFF));
+            p.setColor(near > 0.92f ? 0xFFFFFFFF : (i == 0 ? 0xAAD9DDE6 : 0x55FFFFFF));
             c.drawCircle(x, y, r, p);
             p.setStyle(Paint.Style.FILL);
             if (i == 0) notif(c, x, y, k);
@@ -199,18 +199,18 @@ final class OrbitView extends View {
     }
 
     private void notif(Canvas c, float x, float y, float k) {
-        round(c, x - 26 * k, y - 2 * k, x + 26 * k, y + 24 * k, 11 * k, 0xFFEDE8FF);
-        round(c, x - 6 * k, y - 12 * k, x + 6 * k, y + 2 * k, 3 * k, 0xFFEDE8FF);
-        p.setColor(0xFFEDE8FF);
+        round(c, x - 26 * k, y - 2 * k, x + 26 * k, y + 24 * k, 11 * k, 0xFFF2F4F8);
+        round(c, x - 6 * k, y - 12 * k, x + 6 * k, y + 2 * k, 3 * k, 0xFFF2F4F8);
+        p.setColor(0xFFF2F4F8);
         c.drawCircle(x, y - 17 * k, 12 * k, p);
         p.setColor(0xFF0A0814);
         c.drawCircle(x, y - 17 * k, 7.5f * k, p);
-        p.setColor(0xFF8FA2FF);
+        p.setColor(0xFFC9CDD6);
         c.drawCircle(x + 2.5f * k, y - 19.5f * k, 2 * k, p);
-        p.setColor(0xFF7B4DFF);
+        p.setColor(0xFF2A2C33);
         c.drawCircle(x - 15 * k, y + 11 * k, 5.5f * k, p);
-        round(c, x - 7 * k, y + 5 * k, x + 19 * k, y + 10 * k, 2.5f * k, 0xFF4A3C9E);
-        round(c, x - 7 * k, y + 13 * k, x + 11 * k, y + 17.5f * k, 2.2f * k, 0xFF8478C8);
+        round(c, x - 7 * k, y + 5 * k, x + 19 * k, y + 10 * k, 2.5f * k, 0xFF4A4D55);
+        round(c, x - 7 * k, y + 13 * k, x + 11 * k, y + 17.5f * k, 2.2f * k, 0xFF8C919C);
     }
 
     private void star(Canvas c, float x, float y, float r, int color) {
@@ -227,26 +227,26 @@ final class OrbitView extends View {
     }
 
     private void effects(Canvas c, float x, float y, float k) {
-        star(c, x - 4 * k, y + 4 * k, 26 * k, 0xFFEDE8FF);
-        star(c, x + 20 * k, y - 22 * k, 11 * k, 0xFFFFD6F1);
-        star(c, x + 24 * k, y + 22 * k, 7 * k, 0xFF7CF7E0);
+        star(c, x - 4 * k, y + 4 * k, 26 * k, 0xFFF2F4F8);
+        star(c, x + 20 * k, y - 22 * k, 11 * k, 0xFFC9CDD6);
+        star(c, x + 24 * k, y + 22 * k, 7 * k, 0xFFB9BCC6);
     }
 
     private void widgets(Canvas c, float x, float y, float k) {
-        round(c, x - 28 * k, y - 28 * k, x - 4 * k, y - 4 * k, 8 * k, 0xFF7CF7E0);
+        round(c, x - 28 * k, y - 28 * k, x - 4 * k, y - 4 * k, 8 * k, 0xFFB9BCC6);
         round(c, x + 4 * k, y - 28 * k, x + 28 * k, y - 4 * k, 8 * k, 0xDDFFFFFF);
         round(c, x - 28 * k, y + 4 * k, x - 4 * k, y + 28 * k, 8 * k, 0xDDFFFFFF);
-        p.setColor(0xFFFF8AD8);
+        p.setColor(0xFF8C919C);
         c.drawCircle(x + 16 * k, y + 16 * k, 12 * k, p);
     }
 
     private void creature(Canvas c, float x, float y, float k) {
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(x - 9 * k, y - 12 * k, 44 * k, new int[]{0xFFFFFFFF, 0xFF9FE8FF, 0xFF3D7BFF},
+        p.setShader(new RadialGradient(x - 9 * k, y - 12 * k, 44 * k, new int[]{0xFFFFFFFF, 0xFFB9BCC6, 0xFF3A3C44},
                 new float[]{0f, 0.28f, 1f}, Shader.TileMode.CLAMP));
         c.drawCircle(x, y, 28 * k, p);
         p.setShader(null);
-        p.setColor(0xFF2A2350);
+        p.setColor(0xFF101115);
         c.drawCircle(x - 9 * k, y - 1 * k, 3.6f * k, p);
         c.drawCircle(x + 9 * k, y - 1 * k, 3.6f * k, p);
         p.setStyle(Paint.Style.STROKE);
@@ -276,7 +276,7 @@ final class OrbitView extends View {
 
     private void gear(Canvas c, float x, float y, float k) {
         p.setStyle(Paint.Style.STROKE);
-        p.setColor(0xFFFFD27A);
+        p.setColor(0xFFE4E7EE);
         p.setStrokeWidth(13 * k);
         p.setPathEffect(new DashPathEffect(new float[]{9.1f * k, 8.9f * k}, 0));
         c.drawCircle(x, y, 22 * k, p);

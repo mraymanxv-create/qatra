@@ -1,5 +1,6 @@
 package com.qatra.app;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -22,14 +23,24 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Calendar;
+import java.util.HashSet;
+import java.util.Set;
 
-// بطاقة الموعد القادم داخل شريط Now Bar (تحديث مباشر في أندرويد)
+// بطاقة FLUX داخل شريط Now Bar: قبل الحصة ، أثناءها ، وملخص الصباح
 final class NowBar {
     private static final int ID = 7301;
-    private static final String CHANNEL = "flux_now";
     private static final int WINDOW = 60; // تظهر قبل الموعد بساعة
-    private static final int AFTER = 5;   // وتبقى 5 دقائق بعد بدايته
+    private static final int AFTER = 5;   // الموعد بلا نهاية يبقى 5 دقائق
+    private static final int SNOOZE = 10;
     private static final long MINUTE = 60000L;
+
+    // ما ستعرضه البطاقة الآن
+    private static final class Card {
+        String key, title, text;
+        long target, end; // target: نهاية العدّ ، end: متى تختفي
+        int progress, max; // max = 0 يعني بلا شريط
+        boolean alert, snooze;
+    }
 
     private static final BroadcastReceiver TICK = new BroadcastReceiver() {
         @Override
@@ -61,83 +72,210 @@ final class NowBar {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             long now = System.currentTimeMillis();
             if (now < sp.getLong("now_demo", 0)) return; // تجربة جارية
-            String title = null;
-            long at = Long.MAX_VALUE;
-
-            Calendar cal = Calendar.getInstance();
-            int today = cal.get(Calendar.DAY_OF_WEEK);
-            int minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
-            long minuteStart = now - cal.get(Calendar.SECOND) * 1000L - cal.get(Calendar.MILLISECOND);
-
-            JSONArray lessons = Store.arr(c, "tt");
-            for (int i = 0; i < lessons.length(); i++) {
-                JSONObject o = lessons.optJSONObject(i);
-                if (o == null || o.optInt("d") != today) continue;
-                int s = Store.toMin(o.optString("s"));
-                if (s < 0 || s - minute > WINDOW || minute - s >= AFTER) continue;
-                long t = minuteStart + (s - minute) * MINUTE;
-                if (t < at) {
-                    at = t;
-                    title = o.optString("t");
-                }
-            }
-            JSONArray reminders = Store.arr(c, "rem");
-            for (int i = 0; i < reminders.length(); i++) {
-                JSONObject o = reminders.optJSONObject(i);
-                if (o == null) continue;
-                int s = o.optInt("h") * 60 + o.optInt("m");
-                if (s - minute > WINDOW || minute - s >= AFTER || s < 0) continue;
-                long t = minuteStart + (s - minute) * MINUTE;
-                if (t < at) {
-                    at = t;
-                    title = o.optString("t");
-                }
-            }
-
-            if (title == null || !sp.getBoolean("fx_now", true)) {
+            Card card = sp.getBoolean("fx_now", true) ? pick(c, now) : null;
+            if (card == null) {
                 nm.cancel(ID);
                 return;
             }
-            String key = at / MINUTE + "|" + title;
             // إن أزاح المستخدم البطاقة بيده فلا نعيدها لنفس الموعد
-            if (key.equals(sp.getString("now_key", "")) && !showing(nm)) return;
-            post(c, nm, title, at);
-            sp.edit().putString("now_key", key).apply();
+            String mark = card.alert ? card.key + "|a" : card.key;
+            if (mark.equals(sp.getString("now_key", "")) && !showing(nm)) return;
+            post(c, nm, card);
+            sp.edit().putString("now_key", mark).apply();
         } catch (Throwable t) {
             DropService.lastError = "Now Bar: " + t;
         }
     }
 
-    // تجربة بحصتك القادمة، تختفي بعد دقيقتين. black = مسار سامسونج الخاص باللون الأسود
-    static void test(Context c, boolean black) {
+    private static boolean hidden(SharedPreferences sp, String key, long now) {
+        if (sp.getStringSet("now_done", new HashSet<String>()).contains(key)) return true;
+        return key.equals(sp.getString("now_snooze_key", "")) && now < sp.getLong("now_snooze_until", 0);
+    }
+
+    private static Card pick(Context c, long now) {
+        SharedPreferences sp = Store.sp(c);
+
+        // تذكير أجّلته: يعود بتنبيه
+        long until = sp.getLong("now_snooze_until", 0);
+        String snoozed = sp.getString("now_snooze_key", "");
+        if (now >= until && now < until + AFTER * MINUTE && !hidden(sp, snoozed, now)) {
+            Card k = new Card();
+            k.key = snoozed;
+            k.title = sp.getString("now_snooze_title", "");
+            k.text = "تذكيرك المؤجل";
+            k.end = until + AFTER * MINUTE;
+            k.alert = true;
+            k.snooze = true;
+            return k;
+        }
+
+        Calendar cal = Calendar.getInstance();
+        int today = cal.get(Calendar.DAY_OF_WEEK);
+        int date = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR);
+        int minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+        long zero = now - cal.get(Calendar.SECOND) * 1000L - cal.get(Calendar.MILLISECOND) - minute * MINUTE;
+
+        // مواعيد اليوم: {البداية، النهاية أو -1} مع اسمها
+        java.util.ArrayList<int[]> times = new java.util.ArrayList<int[]>();
+        java.util.ArrayList<String> names = new java.util.ArrayList<String>();
+        int count = 0, first = -1;
+        String firstName = "";
+        JSONArray lessons = Store.arr(c, "tt");
+        for (int i = 0; i < lessons.length(); i++) {
+            JSONObject o = lessons.optJSONObject(i);
+            if (o == null || o.optInt("d") != today) continue;
+            int s = Store.toMin(o.optString("s"));
+            if (s < 0) continue;
+            times.add(new int[]{s, Store.toMin(o.optString("e"))});
+            names.add(o.optString("t"));
+            count++;
+            if (first < 0 || s < first) {
+                first = s;
+                firstName = o.optString("t");
+            }
+        }
+        JSONArray reminders = Store.arr(c, "rem");
+        for (int i = 0; i < reminders.length(); i++) {
+            JSONObject o = reminders.optJSONObject(i);
+            if (o == null) continue;
+            times.add(new int[]{o.optInt("h") * 60 + o.optInt("m"), -1});
+            names.add(o.optString("t"));
+        }
+
+        int soon = -1, running = -1;
+        for (int i = 0; i < times.size(); i++) {
+            int s = times.get(i)[0], e = times.get(i)[1];
+            if (hidden(sp, date + "|" + s + "|" + names.get(i), now)) continue;
+            if (s > minute && s - minute <= WINDOW && (soon < 0 || s < times.get(soon)[0])) soon = i;
+            int end = e > s ? e : s + AFTER;
+            if (minute >= s && minute < end && (running < 0 || s > times.get(running)[0])) running = i;
+        }
+
+        // القادم خلال 10 دقائق أهم من الحصة الجارية
+        if (soon >= 0 && (running < 0 || times.get(soon)[0] - minute <= 10)) {
+            int s = times.get(soon)[0], e = times.get(soon)[1];
+            Card k = new Card();
+            k.key = date + "|" + s + "|" + names.get(soon);
+            k.title = names.get(soon);
+            k.text = "تبدأ بعد " + (s - minute) + " د · " + Store.hm(s);
+            k.target = zero + s * MINUTE;
+            k.end = zero + (e > s ? e : s + AFTER) * MINUTE;
+            k.max = WINDOW;
+            k.progress = WINDOW - (s - minute);
+            k.snooze = true;
+            return k;
+        }
+        if (running >= 0) {
+            int s = times.get(running)[0], e = times.get(running)[1];
+            Card k = new Card();
+            k.key = date + "|" + s + "|" + names.get(running);
+            k.title = names.get(running);
+            k.end = zero + (e > s ? e : s + AFTER) * MINUTE;
+            if (e > s) {
+                int next = -1;
+                for (int i = 0; i < times.size(); i++) {
+                    int n = times.get(i)[0];
+                    if (times.get(i)[1] >= 0 && n >= e && (next < 0 || n < times.get(next)[0])) next = i;
+                }
+                k.text = "تنتهي بعد " + (e - minute) + " د"
+                        + (next < 0 ? "" : " · ثم " + names.get(next) + " " + Store.hm(times.get(next)[0]));
+                k.target = k.end;
+                k.max = e - s;
+                k.progress = minute - s;
+            } else {
+                k.text = "حان الآن · " + Store.hm(s);
+                k.snooze = true;
+            }
+            return k;
+        }
+
+        // ملخص الصباح: من 5:00 حتى ساعة قبل أول حصة
+        if (count > 0 && minute >= 300 && minute < 720 && minute < first - WINDOW
+                && !hidden(sp, date + "|summary", now)) {
+            return summary(date + "|summary", count, first, firstName, zero + (first - WINDOW) * MINUTE);
+        }
+        return null;
+    }
+
+    private static Card summary(String key, int count, int first, String name, long end) {
+        Card k = new Card();
+        k.key = key;
+        k.title = "لديك اليوم " + (count == 1 ? "حصة واحدة" : count == 2 ? "حصتان"
+                : count <= 10 ? count + " حصص" : count + " حصة");
+        k.text = "أولها " + Store.hm(first) + " · " + name;
+        k.end = end;
+        return k;
+    }
+
+    // kind: 0 قبل الحصة ، 1 أثناءها ، 2 ملخص الصباح. تختفي التجربة بعد دقيقتين
+    static void test(Context c, int kind) {
         try {
             long now = System.currentTimeMillis();
-            Store.sp(c).edit().putBoolean("now_black", black).putLong("now_demo", now + 2 * MINUTE).remove("now_key").apply();
+            Store.sp(c).edit().putLong("now_demo", now + 2 * MINUTE).remove("now_key")
+                    .remove("now_snooze_until").apply();
             String[] next = Store.nextLesson(c);
+            String name = next == null ? "حصة تجريبية" : next[0];
+            Card k;
+            if (kind == 2) {
+                k = summary("demo" + now, 3, 480, name, now + 2 * MINUTE);
+            } else {
+                k = new Card();
+                k.key = "demo" + now;
+                k.title = name;
+                k.end = now + 2 * MINUTE;
+                k.max = WINDOW;
+                if (kind == 0) {
+                    k.text = "تبدأ بعد 25 د (تجربة)";
+                    k.target = now + 25 * MINUTE;
+                    k.progress = 35;
+                    k.snooze = true;
+                } else {
+                    k.text = "تنتهي بعد 40 د (تجربة)";
+                    k.target = now + 40 * MINUTE;
+                    k.progress = 20;
+                }
+            }
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             nm.cancel(ID);
-            post(c, nm, next == null ? "حصة تجريبية" : next[0], now + 25 * MINUTE);
+            post(c, nm, k);
         } catch (Throwable t) {
             DropService.lastError = "Now Bar: " + t;
         }
     }
 
-    // مفاتيح سامسونج غير الرسمية (مستخرجة من تطبيقاتها) ، قد تتجاهلها بعض الإصدارات
-    private static void samsung(Bundle b, String title, String text, int done, boolean soon) {
-        String k = "android.ongoingActivityNoti.";
-        Icon orb = Icon.createWithBitmap(pearl(soon));
-        b.putInt(k + "style", 1);
-        b.putString(k + "primaryInfo", title);
-        b.putString(k + "secondaryInfo", text);
-        b.putString(k + "nowbarPrimaryInfo", title);
-        b.putString(k + "nowbarSecondaryInfo", text);
-        b.putString(k + "chipExpandedText", title);
-        b.putInt(k + "chipBgColor", 0xFF0B0B0E);
-        b.putInt(k + "actionBgColor", 0xFF0B0B0E);
-        b.putParcelable(k + "chipIcon", Icon.createWithBitmap(ring()));
-        b.putParcelable(k + "nowbarIcon", orb);
-        b.putInt(k + "progress", done);
-        b.putInt(k + "progressMax", WINDOW);
+    // زر «تم»
+    static void done(Context c, String key) {
+        SharedPreferences sp = Store.sp(c);
+        if (String.valueOf(key).startsWith("demo")) { // زر داخل التجربة لا يُحفظ
+            sp.edit().remove("now_demo").apply();
+            c.getSystemService(NotificationManager.class).cancel(ID);
+            update(c);
+            return;
+        }
+        Set<String> all = new HashSet<String>();
+        String today = String.valueOf(key).split("\\|")[0];
+        for (String s : sp.getStringSet("now_done", new HashSet<String>())) {
+            if (s.startsWith(today + "|")) all.add(s); // نمسح أيام الأمس
+        }
+        all.add(String.valueOf(key));
+        sp.edit().putStringSet("now_done", all).remove("now_demo").remove("now_key").apply();
+        c.getSystemService(NotificationManager.class).cancel(ID);
+        update(c);
+    }
+
+    // زر «ذكّرني بعد 10 دقائق»
+    static void snooze(Context c, String key, String title) {
+        long until = System.currentTimeMillis() + SNOOZE * MINUTE;
+        Store.sp(c).edit().putString("now_snooze_key", key).putString("now_snooze_title", title)
+                .putLong("now_snooze_until", until).remove("now_demo").remove("now_key").apply();
+        c.getSystemService(NotificationManager.class).cancel(ID);
+        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, action(c, "wake", "", ""));
+        update(c);
+    }
+
+    private static PendingIntent action(Context c, String name, String key, String title) {
+        Intent i = new Intent(c, NowAction.class).setAction(name).putExtra("key", key).putExtra("title", title);
+        return PendingIntent.getBroadcast(c, ID, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private static boolean showing(NotificationManager nm) {
@@ -147,39 +285,40 @@ final class NowBar {
         return false;
     }
 
-    private static void post(Context c, NotificationManager nm, String title, long at) {
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "المواعيد (Now Bar)", NotificationManager.IMPORTANCE_LOW));
-        long left = at - System.currentTimeMillis();
-        int minutes = (int) Math.max(0, (left + MINUTE - 1) / MINUTE);
-        Calendar cal = Calendar.getInstance();
-        cal.setTimeInMillis(at);
-        String clock = Store.hm(cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE));
-        String text = minutes > 0 ? "تبدأ بعد " + minutes + " د · " + clock : "بدأت الآن · " + clock;
-
+    private static void post(Context c, NotificationManager nm, Card k) {
+        String channel = k.alert ? "flux_now_alert" : "flux_now";
+        nm.createNotificationChannel(k.alert
+                ? new NotificationChannel(channel, "التذكير المؤجل", NotificationManager.IMPORTANCE_DEFAULT)
+                : new NotificationChannel(channel, "المواعيد (Now Bar)", NotificationManager.IMPORTANCE_LOW));
+        long now = System.currentTimeMillis();
+        boolean counting = k.target > now;
+        boolean close = counting && k.target - now <= 5 * MINUTE;
         PendingIntent open = PendingIntent.getActivity(c, ID, new Intent(c, TimetableActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Bundle live = new Bundle();
         live.putBoolean("android.requestPromotedOngoing", true);
-        if (Store.sp(c).getBoolean("now_black", true)) {
-            samsung(live, title, text, Math.max(0, Math.min(WINDOW, WINDOW - minutes)), minutes <= 5);
-        }
-        Notification.Builder b = new Notification.Builder(c, CHANNEL)
+        Notification.Builder b = new Notification.Builder(c, channel)
                 .setSmallIcon(Icon.createWithBitmap(ring()))
-                .setLargeIcon(pearl(minutes <= 5))
-                .setContentTitle(title)
-                .setContentText(text)
+                .setLargeIcon(pearl(close))
+                .setContentTitle(k.title)
+                .setContentText(k.text)
                 .setContentIntent(open)
                 .setColor(0xFF000000)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setWhen(at)
-                .setShowWhen(left > 0)
-                .setUsesChronometer(left > 0)
+                .setWhen(counting ? k.target : now)
+                .setShowWhen(counting)
+                .setUsesChronometer(counting)
                 .setChronometerCountDown(true)
-                .setProgress(WINDOW, Math.max(0, Math.min(WINDOW, WINDOW - minutes)), false)
-                .setTimeoutAfter(Math.max(MINUTE, left + AFTER * MINUTE))
+                .setTimeoutAfter(Math.max(MINUTE, k.end - now))
                 .addExtras(live);
+        if (k.max > 0) b.setProgress(k.max, Math.max(0, Math.min(k.max, k.progress)), false);
+        b.addAction(new Notification.Action.Builder((Icon) null, "تم", action(c, "done", k.key, k.title)).build());
+        if (k.snooze) {
+            b.addAction(new Notification.Action.Builder((Icon) null, "ذكّرني بعد " + SNOOZE + " د",
+                    action(c, "snooze", k.key, k.title)).build());
+        }
         nm.notify(ID, b.build());
     }
 

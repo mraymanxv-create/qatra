@@ -52,7 +52,7 @@ final class Ui {
         TextView t = text(c, s, 16, Color.WHITE, false);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14));
-        t.setBackground(glass(c, strong ? 0x558A5BFF : 0x26FFFFFF, strong ? 0x99FFFFFF : 0x55FFFFFF, 24));
+        t.setBackground(glass(c, strong ? 0x44FFFFFF : 0x26FFFFFF, strong ? 0x99FFFFFF : 0x55FFFFFF, 24));
         t.setOnClickListener(l);
         return t;
     }
@@ -105,7 +105,7 @@ final class Ui {
     private static void mark(Context c, LinearLayout row, int sel) {
         for (int i = 0; i < row.getChildCount(); i++) {
             boolean on = i == sel;
-            row.getChildAt(i).setBackground(glass(c, on ? 0x668A5BFF : 0x1FFFFFFF, on ? 0xFFB9A2FF : 0x44FFFFFF, 16));
+            row.getChildAt(i).setBackground(glass(c, on ? 0x4DFFFFFF : 0x1FFFFFFF, on ? 0xFFFFFFFF : 0x44FFFFFF, 16));
         }
     }
 

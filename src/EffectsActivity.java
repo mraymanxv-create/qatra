@@ -106,17 +106,24 @@ public class EffectsActivity extends Activity {
         });
 
         toggle("fx_now", "Now Bar: مواعيدي القادمة");
-        button("تجربة 1: Now Bar أسود", new View.OnClickListener() {
+        button("تجربة: قبل الحصة", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                nowBlack = true;
+                nowKind = 0;
                 tryNowBar();
             }
         });
-        button("تجربة 2: Now Bar العادي", new View.OnClickListener() {
+        button("تجربة: أثناء الحصة", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                nowBlack = false;
+                nowKind = 1;
+                tryNowBar();
+            }
+        });
+        button("تجربة: ملخص الصباح", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                nowKind = 2;
                 tryNowBar();
             }
         });
@@ -179,7 +186,7 @@ public class EffectsActivity extends Activity {
                 tick.setText(on ? "✓" : "");
                 GradientDrawable g = new GradientDrawable();
                 g.setShape(GradientDrawable.OVAL);
-                g.setColor(on ? 0xCC8A5BFF : 0x33000000);
+                g.setColor(on ? 0x88FFFFFF : 0x33000000);
                 g.setStroke(dp(1), 0x99FFFFFF);
                 tick.setBackground(g);
                 GradientDrawable fr = new GradientDrawable();
@@ -297,7 +304,7 @@ public class EffectsActivity extends Activity {
         return b;
     }
 
-    private boolean nowBlack = true;
+    private int nowKind;
 
     private void tryNowBar() {
         if (android.os.Build.VERSION.SDK_INT >= 33
@@ -305,7 +312,7 @@ public class EffectsActivity extends Activity {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
             return;
         }
-        NowBar.test(this, nowBlack);
+        NowBar.test(this, nowKind);
         Toast.makeText(this, "أقفل الشاشة الآن ثم أضئها", Toast.LENGTH_LONG).show();
     }
 

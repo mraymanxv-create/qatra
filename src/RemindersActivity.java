@@ -103,7 +103,7 @@ public class RemindersActivity extends Activity {
             row.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12));
             row.setBackground(Ui.glass(this, 0x22FFFFFF, 0x44FFFFFF, 18));
             row.addView(Ui.text(this, o.optString("t"), 16, Color.WHITE, false), new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView tm = Ui.text(this, Store.hm(o.optInt("h") * 60 + o.optInt("m")), 16, 0xFFFFD27A, true);
+            TextView tm = Ui.text(this, Store.hm(o.optInt("h") * 60 + o.optInt("m")), 16, 0xFFC9CDD6, true);
             tm.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
             row.addView(tm);
             TextView x = Ui.text(this, "✕", 18, 0xAAFFFFFF, false);

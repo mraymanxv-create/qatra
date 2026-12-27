@@ -166,7 +166,7 @@ public class TimetableActivity extends Activity {
                     return Store.toMin(tt.optJSONObject(a).optString("s")) - Store.toMin(tt.optJSONObject(b).optString("s"));
                 }
             });
-            list.addView(Ui.text(this, Store.DAYS[dd], 18, 0xFF7CF7E0, true), Ui.lp(this, 16));
+            list.addView(Ui.text(this, Store.DAYS[dd], 18, 0xFFFFFFFF, true), Ui.lp(this, 16));
             for (final int k : idx) {
                 JSONObject o = tt.optJSONObject(k);
                 LinearLayout row = new LinearLayout(this);
@@ -176,7 +176,7 @@ public class TimetableActivity extends Activity {
                 row.setBackground(Ui.glass(this, 0x22FFFFFF, 0x44FFFFFF, 16));
                 row.addView(Ui.text(this, o.optString("t"), 16, Color.WHITE, false), new LinearLayout.LayoutParams(0, -2, 1f));
                 String e = o.optString("e");
-                TextView tm = Ui.text(this, e.isEmpty() ? o.optString("s") : o.optString("s") + " – " + e, 15, 0xFFFFD27A, true);
+                TextView tm = Ui.text(this, e.isEmpty() ? o.optString("s") : o.optString("s") + " – " + e, 15, 0xFFC9CDD6, true);
                 row.addView(tm);
                 row.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override

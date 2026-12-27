@@ -96,7 +96,7 @@ public class WidgetConfigActivity extends Activity {
         TextView done = label("تم", 18);
         done.setTypeface(Typeface.DEFAULT_BOLD);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0x558A5BFF);
+        g.setColor(0x44FFFFFF);
         g.setStroke(dp(1), 0x99FFFFFF);
         g.setCornerRadius(dp(24));
         done.setBackground(g);
