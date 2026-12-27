@@ -186,7 +186,7 @@ public class EffectsActivity extends Activity {
                 tick.setText(on ? "✓" : "");
                 GradientDrawable g = new GradientDrawable();
                 g.setShape(GradientDrawable.OVAL);
-                g.setColor(on ? 0x88FFFFFF : 0x33000000);
+                g.setColor(on ? 0xCC8A5BFF : 0x33000000);
                 g.setStroke(dp(1), 0x99FFFFFF);
                 tick.setBackground(g);
                 GradientDrawable fr = new GradientDrawable();

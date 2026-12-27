@@ -82,7 +82,7 @@ public class WidgetsActivity extends Activity {
         add2.setGravity(Gravity.CENTER);
         add2.setPadding(dp(10), dp(8), dp(10), dp(8));
         GradientDrawable g3 = new GradientDrawable();
-        g3.setColor(0x44FFFFFF);
+        g3.setColor(0x558A5BFF);
         g3.setStroke(dp(1), 0x99FFFFFF);
         g3.setCornerRadius(dp(24));
         add2.setBackground(g3);
@@ -129,7 +129,7 @@ public class WidgetsActivity extends Activity {
         add.setGravity(Gravity.CENTER);
         add.setPadding(dp(16), dp(16), dp(16), dp(16));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0x44FFFFFF);
+        g.setColor(0x558A5BFF);
         g.setStroke(dp(1), 0x99FFFFFF);
         g.setCornerRadius(dp(24));
         add.setBackground(g);
