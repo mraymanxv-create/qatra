@@ -50,6 +50,14 @@ public class EffectsActivity extends Activity {
                 startActivity(new android.content.Intent(EffectsActivity.this, SetupActivity.class));
             }
         });
+        if (DropService.instance == null) {
+            button("⚠️  فعّل FLUX: دليل الخطوات", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startActivity(new android.content.Intent(EffectsActivity.this, GuideActivity.class));
+                }
+            });
+        }
         pickPanel();
         slider();
         int pw = getResources().getDisplayMetrics().widthPixels - dp(44);
@@ -335,7 +343,7 @@ public class EffectsActivity extends Activity {
 
     private boolean ready() {
         if (DropService.instance == null) {
-            Toast.makeText(this, "فعّل إمكانية الوصول أولاً", Toast.LENGTH_LONG).show();
+            startActivity(new android.content.Intent(this, GuideActivity.class));
             return false;
         }
         return true;

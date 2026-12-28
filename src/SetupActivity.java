@@ -47,6 +47,9 @@ public class SetupActivity extends Activity {
                     NowBar.update(SetupActivity.this);
                     if (DropService.instance != null) DropService.instance.resetDock();
                 } catch (Throwable t) { }
+                if (DropService.instance == null) {
+                    startActivity(new android.content.Intent(SetupActivity.this, GuideActivity.class));
+                }
                 finish();
             }
         }), Ui.lp(this, 22));
