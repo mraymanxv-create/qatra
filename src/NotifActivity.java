@@ -108,7 +108,7 @@ public class NotifActivity extends Activity {
         // المنبثقات القديمة: زر واحد
         LinearLayout pop = Design.card(this, box, 22);
         pop.addView(Design.row(this, -1, 0, "المنبثقات القديمة",
-                "يفتح FLUX صفحة كل تطبيق ويطفئها. سترى الصفحات تمر بسرعة، والهاتف والمنبه لا يُلمسان.", null));
+                "يفتح FLUX صفحة كل تطبيق ويطفئها. سترى الصفحات تمر بسرعة، وتطبيقات المكالمات والمنبه لا تُلمس.", null));
         if (Profile.samsung()) {
             pop.addView(Design.pill(this, "إيقاف المنبثقات", new Runnable() {
                 @Override

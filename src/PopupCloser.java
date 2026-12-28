@@ -27,7 +27,13 @@ final class PopupCloser {
             "نافذة الإشعار المنبثقة", "نافذة الإشعارات المنبثقة",
             "notification pop-up", "pop-up notification", "pop-up", "pop-ups", "show as pop-up",
             "fenêtre contextuelle", "notification contextuelle"};
-    // لا نلمسها: المكالمات والمنبه
+    // إطفاء المنبثقة يمنع شاشة الرد والهاتف مقفل، فلا نلمس تطبيقات الاتصال
+    private static final String[] CALLERS = {
+            "com.whatsapp", "com.whatsapp.w4b", "com.facebook.orca", "com.facebook.katana", "com.instagram.android",
+            "org.telegram.messenger", "com.snapchat.android", "org.thoughtcrime.securesms", "com.viber.voip",
+            "com.imo.android.imoim", "com.google.android.apps.tachyon", "com.discord", "com.skype.raider",
+            "us.zoom.videomeetings", "com.microsoft.teams"};
+    // لا نلمسها: الهاتف والمنبه
     private static final String[] KEEP = {
             "com.samsung.android.dialer", "com.samsung.android.incallui", "com.google.android.dialer",
             "com.android.phone", "com.android.server.telecom",
@@ -45,6 +51,7 @@ final class PopupCloser {
     private TextView badge;
     private int at = -1, closed = 0, already = 0;
     private final StringBuilder missed = new StringBuilder();
+    private final StringBuilder kept = new StringBuilder();
     private String seenOnPage = "";
     private boolean stopped, blocked;
 
@@ -68,10 +75,29 @@ final class PopupCloser {
         } catch (Throwable ignored) { }
         for (String pkg : all) {
             if (pkg.equals(s.getPackageName()) || pkg.equals(dialer) || has(KEEP, pkg)) continue;
+            if (pm.getLaunchIntentForPackage(pkg) != null && calls(pm, pkg)) {
+                if (kept.length() > 0) kept.append("، ");
+                kept.append(name(pkg));
+                continue;
+            }
             if (pm.getLaunchIntentForPackage(pkg) != null) queue.add(pkg);
         }
         showBadge();
         next();
+    }
+
+    // تطبيق معروف بالمكالمات، أو يطلب عرض شاشة كاملة أو إدارة المكالمات
+    private static boolean calls(PackageManager pm, String pkg) {
+        if (has(CALLERS, pkg)) return true;
+        try {
+            String[] asked = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS).requestedPermissions;
+            if (asked == null) return false;
+            for (String a : asked) {
+                if ("android.permission.USE_FULL_SCREEN_INTENT".equals(a)
+                        || "android.permission.MANAGE_OWN_CALLS".equals(a)) return true;
+            }
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        return false;
     }
 
     private static boolean has(String[] list, String v) {
@@ -275,7 +301,8 @@ final class PopupCloser {
             s.getSystemService(WindowManager.class).removeView(badge);
         } catch (Throwable ignored) { }
         String result = why + " · أُطفئت " + closed + " · كانت مطفأة " + already
-                + (missed.length() == 0 ? "" : "\nلم أتعرف على: " + missed);
+                + (missed.length() == 0 ? "" : "\nلم أتعرف على: " + missed)
+                + (kept.length() == 0 ? "" : "\nتُركت مشغّلة لأجل المكالمات أو المنبه: " + kept);
         Store.sp(s).edit().putString("popup_result", result).apply();
         try {
             s.startActivity(new Intent(s, NotifActivity.class)
