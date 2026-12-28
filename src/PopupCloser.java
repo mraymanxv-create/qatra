@@ -46,7 +46,7 @@ final class PopupCloser {
     private int at = -1, closed = 0, already = 0;
     private final StringBuilder missed = new StringBuilder();
     private String seenOnPage = "";
-    private boolean stopped;
+    private boolean stopped, blocked;
 
     private PopupCloser(DropService service) {
         s = service;
@@ -153,6 +153,7 @@ final class PopupCloser {
 
     // يعيد خانة المنبثقة في صفحة هذا التطبيق أو null
     private AccessibilityNodeInfo find(String pkg) {
+        blocked = false;
         AccessibilityNodeInfo root = s.getRootInActiveWindow();
         if (root == null || !String.valueOf(root.getPackageName()).contains("settings")) return null;
         ArrayList<AccessibilityNodeInfo> all = new ArrayList<AccessibilityNodeInfo>();
@@ -172,6 +173,14 @@ final class PopupCloser {
         }
         seenOnPage = seen.toString();
         if (!rightPage) return null;
+        int switches = 0, off = 0;
+        for (AccessibilityNodeInfo n : all) {
+            if (!n.isCheckable()) continue;
+            switches++;
+            if (!n.isChecked()) off++;
+        }
+        // صفحة فيها مفتاح «السماح بالإشعارات» وحده وهو مطفأ
+        blocked = label == null && switches == 1 && off == 1;
         if (label != null) return boxOf(label);
         // بعض الإصدارات تضع العنوان في وصف الخانة نفسها
         for (AccessibilityNodeInfo n : all) {
@@ -185,6 +194,12 @@ final class PopupCloser {
     private void look(final String pkg, int tries) {
         final AccessibilityNodeInfo box = find(pkg);
         if (box == null) {
+            // إشعارات التطبيق محظورة كلها: لا منبثقة أصلاً
+            if (tries >= 3 && blocked) {
+                already++;
+                next();
+                return;
+            }
             if (tries < 8) later(300, pkg, tries + 1);
             else {
                 miss(pkg);
