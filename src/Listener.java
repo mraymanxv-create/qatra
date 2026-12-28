@@ -43,6 +43,7 @@ public class Listener extends NotificationListenerService {
             return;
         }
         if (sbn.isOngoing()) return;
+        if (n != null && noise(sbn, n)) return;
         if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
         CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE);
         CharSequence x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
@@ -80,6 +81,29 @@ public class Listener extends NotificationListenerService {
         callKey = sbn.getKey();
         PendingIntent open = n.contentIntent != null ? n.contentIntent : n.fullScreenIntent;
         drop.show(new Note(sbn.getPackageName(), "الهاتف", who, "مكالمة واردة", Art.phone(160), open, 45000, true));
+    }
+
+    // ما لا يستحق القطرة: تقدم ، خدمات ، رسائل «جارٍ الإرسال» ، وإشعارات النظام الصامتة
+    private boolean noise(StatusBarNotification sbn, Notification n) {
+        String kind = String.valueOf(n.category);
+        if (Notification.CATEGORY_PROGRESS.equals(kind) || Notification.CATEGORY_SERVICE.equals(kind)
+                || Notification.CATEGORY_TRANSPORT.equals(kind) || Notification.CATEGORY_STATUS.equals(kind)) return true;
+        if (n.extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
+                || n.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) return true;
+        String pkg = sbn.getPackageName();
+        if (pkg.equals("android") || pkg.equals("com.android.systemui")) return true;
+        String words = String.valueOf(n.extras.getCharSequence(Notification.EXTRA_TITLE)) + " "
+                + n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        for (String w : new String[]{"جارٍ إرسال", "جار إرسال", "جاري إرسال", "جاهز للإرسال", "التحقق من وجود رسائل",
+                "Sending message", "Checking for new messages", "Envoi en cours", "Recherche de nouveaux messages"}) {
+            if (words.contains(w)) return true;
+        }
+        try {
+            Ranking r = new Ranking();
+            if (getCurrentRanking().getRanking(sbn.getKey(), r)
+                    && r.getImportance() < android.app.NotificationManager.IMPORTANCE_DEFAULT) return true;
+        } catch (Throwable ignored) { }
+        return false;
     }
 
     private void remember(String pkg) {

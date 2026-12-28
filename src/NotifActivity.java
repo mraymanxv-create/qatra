@@ -13,11 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.HashSet;
-import java.util.Set;
-
 public class NotifActivity extends Activity {
-    private LinearLayout apps;
     private String built = "";
 
     @Override
@@ -25,12 +21,12 @@ public class NotifActivity extends Activity {
         super.onResume();
         // نعيد رسم الصفحة فقط إن تغيّر شيء في الأذونات
         if (!built.equals(signature())) build();
-        listApps();
     }
 
     private String signature() {
         return "" + enabled("enabled_accessibility_services", DropService.class)
-                + enabled("enabled_notification_listeners", Listener.class);
+                + enabled("enabled_notification_listeners", Listener.class)
+                + Store.sp(this).getString("popup_result", "");
     }
 
     private boolean isOn() {
@@ -109,9 +105,33 @@ public class NotifActivity extends Activity {
                     }
                 })), Ui.lp(this, 8));
 
-        apps = new LinearLayout(this);
-        apps.setOrientation(LinearLayout.VERTICAL);
-        box.addView(apps);
+        // المنبثقات القديمة: زر واحد
+        LinearLayout pop = Design.card(this, box, 22);
+        pop.addView(Design.row(this, -1, 0, "المنبثقات القديمة",
+                "يفتح FLUX صفحة كل تطبيق ويطفئها. سترى الصفحات تمر بسرعة، والهاتف والمنبه لا يُلمسان.", null));
+        if (Profile.samsung()) {
+            pop.addView(Design.pill(this, "إيقاف المنبثقات", new Runnable() {
+                @Override
+                public void run() {
+                    if (ready()) PopupCloser.start(DropService.instance);
+                }
+            }), Ui.lp(this, 8));
+        } else {
+            pop.addView(Ui.text(this, "هذا الزر مجرب لواجهة سامسونج فقط", 12, 0x99FFFFFF, false), Ui.lp(this, 6));
+        }
+        String result = Store.sp(this).getString("popup_result", "");
+        if (!result.isEmpty()) pop.addView(Ui.text(this, result, 13, 0xCCFFFFFF, false), Ui.lp(this, 10));
+        final String debug = Store.sp(this).getString("popup_debug", "");
+        if (!debug.isEmpty()) {
+            pop.addView(Design.pill(this, "نسخ التقرير للمطور", new Runnable() {
+                @Override
+                public void run() {
+                    getSystemService(android.content.ClipboardManager.class)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("FLUX", debug));
+                    Toast.makeText(NotifActivity.this, "نُسخ، الصقه في المحادثة", Toast.LENGTH_SHORT).show();
+                }
+            }), Ui.lp(this, 8));
+        }
         if (!DropService.lastError.isEmpty()) {
             box.addView(Ui.text(this, DropService.lastError, 12, 0x77FFFFFF, false), Ui.lp(this, 16));
         }
@@ -159,28 +179,6 @@ public class NotifActivity extends Activity {
         if (DropService.instance != null) return true;
         startActivity(new Intent(this, GuideActivity.class));
         return false;
-    }
-
-    // لا يسمح أندرويد لتطبيق بإيقاف منبثقات غيره، فنختصر الطريق إلى إعدادها
-    private void listApps() {
-        if (apps == null) return;
-        apps.removeAllViews();
-        Set<String> seen = getSharedPreferences("qatra", MODE_PRIVATE).getStringSet("apps", new HashSet<String>());
-        if (seen.isEmpty()) return;
-        apps.addView(Ui.text(this, "أوقف المنبثقة القديمة: اضغط التطبيق", 14, 0x99FFFFFF, false), Ui.lp(this, 22));
-        PackageManager pm = getPackageManager();
-        for (final String pkg : seen) {
-            try {
-                String name = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
-                Design.link(this, apps, 8, -1, 0, name, null, new Runnable() {
-                    @Override
-                    public void run() {
-                        startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, pkg));
-                    }
-                });
-            } catch (PackageManager.NameNotFoundException ignored) { }
-        }
     }
 
     private boolean enabled(String key, Class<?> service) {

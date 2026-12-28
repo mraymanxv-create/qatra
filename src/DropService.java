@@ -92,6 +92,7 @@ public class DropService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        if (PopupCloser.running != null) PopupCloser.running.finish("توقف");
         remove();
         removeCharge();
         removeUnlock();
