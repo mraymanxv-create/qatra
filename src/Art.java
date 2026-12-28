@@ -324,4 +324,59 @@ final class Art {
         }
         return b;
     }
+
+    // المفتاح الواحد: إشعار ومكالمة وبلوتوث تخرج من الكاميرا
+    static Bitmap trio(int w, int h, float d) {
+        Canvas[] o = new Canvas[1];
+        Bitmap b = base(w, h, d, o);
+        Canvas c = o[0];
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float cx = w / 2f;
+        p.setShader(new RadialGradient(cx, 20 * d, 170 * d, 0x777A4DFF, 0x007A4DFF, Shader.TileMode.CLAMP));
+        c.drawCircle(cx, 20 * d, 170 * d, p);
+        p.setShader(null);
+        p.setColor(0xFF000000);
+        c.drawCircle(cx, 20 * d, 8 * d, p);
+        String[][] words = {{"رسالة جديدة", "نلتقي بعد قليل؟"}, {"مكالمة واردة", "اضغط للرد"}, {"FLUX Buds", "متصل"}};
+        float half = Math.min(w / 2f - 16 * d, 130 * d);
+        for (int i = 0; i < 3; i++) {
+            float top = (40 + i * 62) * d;
+            RectF r = new RectF(cx - half, top, cx + half, top + 52 * d);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xEE1E1A44);
+            c.drawRoundRect(r, 26 * d, 26 * d, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.2f * d);
+            p.setColor(0x77FFFFFF);
+            c.drawRoundRect(r, 26 * d, 26 * d, p);
+            p.setStyle(Paint.Style.FILL);
+            float px = r.right - 27 * d, py = r.centerY();
+            RectF at = new RectF(px - 18 * d, py - 18 * d, px + 18 * d, py + 18 * d);
+            if (i == 0) {
+                p.setColor(0xFF8A5BFF);
+                c.drawCircle(px, py, 18 * d, p);
+                p.setColor(0xFFFFFFFF);
+                c.drawCircle(px, py - 5 * d, 6 * d, p);
+                c.drawArc(new RectF(px - 11 * d, py + 3 * d, px + 11 * d, py + 23 * d), 205, 130, false, p);
+            } else {
+                c.drawBitmap(i == 1 ? phone(160) : headphones(160), null, at, p);
+            }
+            p.setTextAlign(Paint.Align.RIGHT);
+            p.setColor(0xFFFFFFFF);
+            p.setTextSize(13 * d);
+            p.setFakeBoldText(true);
+            c.drawText(words[i][0], px - 28 * d, py - 2 * d, p);
+            p.setFakeBoldText(false);
+            p.setColor(0x99FFFFFF);
+            p.setTextSize(11 * d);
+            c.drawText(words[i][1], px - 28 * d, py + 15 * d, p);
+            if (i == 1) {
+                p.setColor(0xFF4ADE80);
+                c.drawCircle(r.left + 27 * d, py, 11 * d, p);
+                p.setColor(0xFFFF6B81);
+                c.drawCircle(r.left + 55 * d, py, 11 * d, p);
+            }
+        }
+        return b;
+    }
 }

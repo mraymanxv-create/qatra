@@ -29,216 +29,181 @@ public class EffectsActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout box;
 
+    private int cat;
+    private String built;
+
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         d = getResources().getDisplayMetrics().density;
         prefs = getSharedPreferences("qatra", MODE_PRIVATE);
-        shownWho = Profile.who(this);
+        cat = getIntent().getIntExtra("cat", 0);
+        built = signature();
+        if (cat == 1) gestures();
+        else if (cat == 2) buttons();
+        else hub();
+        Design.show(this, box);
+    }
 
-        box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        box.setPadding(dp(22), dp(48), dp(22), dp(32));
+    private String signature() {
+        return Profile.who(this) + "|" + (DropService.instance != null);
+    }
 
-        TextView title = text("التأثيرات", 36);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        box.addView(title);
-        button("👤  أنت وهاتفك", new View.OnClickListener() {
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!built.equals(signature())) recreate();
+    }
+
+    private void open(int which) {
+        startActivity(new android.content.Intent(this, EffectsActivity.class).putExtra("cat", which));
+    }
+
+    private void hub() {
+        box = Design.page(this, "التأثيرات", "اختر القسم");
+        final boolean live = DropService.instance != null;
+        LinearLayout status = Design.card(this, box, 20);
+        status.addView(Design.row(this, -1, 0, live ? "FLUX مفعّل ويعمل" : "FLUX غير مفعّل",
+                live ? null : "اضغط لعرض الخطوات", Ui.text(this, "●", 14, live ? 0xFF4ADE80 : 0xFFFFB347, false)));
+        if (!live) status.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                startActivity(new android.content.Intent(EffectsActivity.this, GuideActivity.class));
+            }
+        });
+        Design.link(this, box, 14, Design.HAND, 0xFFB28CFF, "الإيماءات", "فتح القفل، الكاميرا، شريط التطبيقات", new Runnable() {
+            @Override
+            public void run() {
+                open(1);
+            }
+        });
+        Design.link(this, box, 14, Design.GRID, 0xFFFF6FC0, "الأزرار واللوحات", "زر الاختصارات، الصوت، Now Bar", new Runnable() {
+            @Override
+            public void run() {
+                open(2);
+            }
+        });
+        Design.link(this, box, 36, Design.USER, 0xFF5CF2FF, "أنت وهاتفك", "ما يناسبك ويعمل على هاتفك", new Runnable() {
+            @Override
+            public void run() {
                 startActivity(new android.content.Intent(EffectsActivity.this, SetupActivity.class));
             }
         });
-        if (DropService.instance == null) {
-            button("⚠️  فعّل FLUX: دليل الخطوات", new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    startActivity(new android.content.Intent(EffectsActivity.this, GuideActivity.class));
-                }
-            });
-        }
-        pickPanel();
-        slider();
-        int pw = getResources().getDisplayMetrics().widthPixels - dp(44);
-        card("fx_unlock", Art.unlock(pw, dp(160), d), new Runnable() {
+    }
+
+    private void gestures() {
+        box = Design.page(this, "الإيماءات", "المس الصورة لتجربتها");
+        int pw = getResources().getDisplayMetrics().widthPixels - dp(64);
+        card("fx_unlock", "دوامة الفتح", "تخرج من الكاميرا عند فتح القفل", Art.unlock(pw, dp(160), d), 160, new Runnable() {
             @Override
             public void run() {
                 if (ready()) DropService.instance.showUnlock(true);
             }
         });
-        card("fx_cam", Art.camTap(pw, dp(160), d), new Runnable() {
+        card("fx_cam", "لمسة الكاميرا", "حلقات وشرارات عند الضغط", Art.camTap(pw, dp(160), d), 160, new Runnable() {
             @Override
             public void run() {
                 if (ready()) DropService.instance.showCamTap();
             }
         });
-        card("fx_dock", Art.dockBar(pw, dp(190), d), new Runnable() {
+        LinearLayout dock = card("fx_dock", "شريط التطبيقات", "أربعة تطبيقات من الكاميرا", Art.dockBar(pw, dp(190), d), 190, new Runnable() {
             @Override
             public void run() {
                 if (ready()) DropService.instance.showDockBar();
             }
-        }, 190);
-        button("شريط التطبيقات: اختيار الـ4", new View.OnClickListener() {
+        });
+        dock.addView(Design.pill(this, "اختيار التطبيقات الأربعة", new Runnable() {
             @Override
-            public void onClick(View v) {
+            public void run() {
                 startActivity(new android.content.Intent(EffectsActivity.this, DockAppsActivity.class));
             }
-        });
-        card("fx_ripple", Art.ripples(pw, dp(160), d), new Runnable() {
+        }), Ui.lp(this, 8));
+    }
+
+    private void buttons() {
+        box = Design.page(this, "الأزرار واللوحات", "المس الصورة لتجربتها");
+        int pw = getResources().getDisplayMetrics().widthPixels - dp(64);
+        box.addView(Ui.text(this, "لوحة الصوت", 17, Color.WHITE, true), Ui.lp(this, 22));
+        pickPanel();
+        slider();
+        card("fx_ripple", "تموجات الماء", "على حافة أزرار الصوت", Art.ripples(pw, dp(160), d), 160, new Runnable() {
             @Override
             public void run() {
                 if (ready()) DropService.instance.testVolume();
             }
         });
-        card("fx_bt", Art.bluetooth(pw, dp(190), d), new Runnable() {
-            @Override
-            public void run() {
-                askBluetooth();
-                if (ready()) DropService.instance.testBluetooth();
-            }
-        }, 190);
-        card("fx_dots", Art.dots(pw, dp(160), d), new Runnable() {
+        card("fx_dots", "نقاط FLUX", "ترافق مستوى الصوت", Art.dots(pw, dp(160), d), 160, new Runnable() {
             @Override
             public void run() {
                 if (ready()) DropService.instance.testVolume();
             }
         });
 
-        card("fx_call", Art.call(pw, dp(190), d), new Runnable() {
+        LinearLayout corner = switchCard("fx_corner", "زر الاختصارات", "في زاوية الشاشة");
+        corner.addView(Design.pill(this, "إعدادات الزر", new Runnable() {
             @Override
             public void run() {
-                if (ready()) DropService.instance.testCall();
-            }
-        }, 190);
-
-        toggle("fx_corner", "زر الاختصارات");
-        TextView corner = button("زر الاختصارات: الإعدادات", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
                 startActivity(new android.content.Intent(EffectsActivity.this, CornerActivity.class));
             }
-        });
+        }), Ui.lp(this, 8));
 
-        toggle("fx_now", "Now Bar: مواعيدي القادمة");
-        button(Profile.student(this) ? "تجربة: قبل الحصة" : "تجربة: قبل الموعد", new View.OnClickListener() {
+        LinearLayout now = switchCard("fx_now", "Now Bar", "مواعيدي القادمة على شاشة القفل");
+        if (Profile.student(this)) {
+            now.addView(Design.pills(this, nowPill("قبل الحصة", 0), nowPill("أثناءها", 1), nowPill("ملخص الصباح", 2)), Ui.lp(this, 8));
+        } else {
+            now.addView(nowPill("تجربة", 0), Ui.lp(this, 8));
+        }
+    }
+
+    private TextView nowPill(String label, final int kind) {
+        return Design.pill(this, label, new Runnable() {
             @Override
-            public void onClick(View v) {
-                nowKind = 0;
+            public void run() {
+                nowKind = kind;
                 tryNowBar();
             }
         });
-        if (Profile.student(this)) {
-            button("تجربة: أثناء الحصة", new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    nowKind = 1;
-                    tryNowBar();
-                }
-            });
-            button("تجربة: ملخص الصباح", new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    nowKind = 2;
-                    tryNowBar();
-                }
-            });
-        }
-
-        TextView note = text("إذا لم تظهر التأثيرات: أوقف إمكانية الوصول لـ FLUX ثم شغّلها من جديد.", 13);
-        note.setAlpha(0.55f);
-        note.setPadding(0, dp(24), 0, 0);
-        box.addView(note);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setFitsSystemWindows(true);
-        scroll.addView(box);
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.addView(new LiquidBg(this, new int[]{0xFF3A1B7A, 0xFF150F3A, 0xFF06050F}));
-        root.addView(scroll);
-        setContentView(root);
     }
 
-    private int shownWho;
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (shownWho != Profile.who(this)) recreate();
+    private void changed(String key) {
+        if ("fx_corner".equals(key) && DropService.instance != null) DropService.instance.resetDock();
+        if ("fx_now".equals(key)) NowBar.update(this);
     }
 
-    // بطاقة ميزة: صورة توضيحية ، لمسة = تشغيل/إيقاف ، ▶ = تجربة
-    private void card(final String key, Bitmap pic, final Runnable test) {
-        card(key, pic, test, 160);
-    }
-
-    private void card(final String key, Bitmap pic, final Runnable test, int heightDp) {
-        final FrameLayout f = new FrameLayout(this);
-        final ImageView iv = new ImageView(this);
-        iv.setScaleType(ImageView.ScaleType.FIT_XY);
-        iv.setImageBitmap(pic);
-        f.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-        TextView play = new TextView(this);
-        play.setText("▶");
-        play.setTextSize(16);
-        play.setTextColor(Color.WHITE);
-        play.setGravity(Gravity.CENTER);
-        GradientDrawable pg = new GradientDrawable();
-        pg.setShape(GradientDrawable.OVAL);
-        pg.setColor(0x80000000);
-        pg.setStroke(dp(1), 0x99FFFFFF);
-        play.setBackground(pg);
-        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(dp(44), dp(44));
-        pl.gravity = Gravity.BOTTOM | Gravity.LEFT;
-        pl.leftMargin = dp(12);
-        pl.bottomMargin = dp(12);
-        f.addView(play, pl);
-        final TextView tick = new TextView(this);
-        tick.setTextSize(16);
-        tick.setTextColor(Color.WHITE);
-        tick.setGravity(Gravity.CENTER);
-        FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(dp(34), dp(34));
-        tl.gravity = Gravity.TOP | Gravity.RIGHT;
-        tl.rightMargin = dp(12);
-        tl.topMargin = dp(12);
-        f.addView(tick, tl);
-        final Runnable look = new Runnable() {
-            @Override
-            public void run() {
-                boolean on = prefs.getBoolean(key, true);
-                iv.setAlpha(on ? 1f : 0.35f);
-                tick.setText(on ? "✓" : "");
-                GradientDrawable g = new GradientDrawable();
-                g.setShape(GradientDrawable.OVAL);
-                g.setColor(on ? 0xCC8A5BFF : 0x33000000);
-                g.setStroke(dp(1), 0x99FFFFFF);
-                tick.setBackground(g);
-                GradientDrawable fr = new GradientDrawable();
-                fr.setCornerRadius(dp(24));
-                fr.setStroke(dp(on ? 3 : 1), on ? 0xFFFFFFFF : 0x44FFFFFF);
-                f.setBackground(fr);
-            }
-        };
-        look.run();
-        f.setOnClickListener(new View.OnClickListener() {
+    private LinearLayout switchCard(final String key, String title, String sub) {
+        LinearLayout k = Design.card(this, box, 14);
+        final Design.Toggle t = new Design.Toggle(this);
+        t.set(prefs.getBoolean(key, true));
+        LinearLayout r = Design.row(this, -1, 0, title, sub, t);
+        k.addView(r);
+        r.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                Design.tap(v);
                 boolean on = !prefs.getBoolean(key, true);
                 prefs.edit().putBoolean(key, on).apply();
-                look.run();
-                if (on) test.run();
+                t.set(on);
+                changed(key);
             }
         });
-        play.setOnClickListener(new View.OnClickListener() {
+        return k;
+    }
+
+    // بطاقة ميزة: صورة (لمسة = تجربة) ثم العنوان والمفتاح
+    private LinearLayout card(String key, String title, String sub, Bitmap pic, int heightDp, final Runnable test) {
+        final LinearLayout k = switchCard(key, title, sub);
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.FIT_XY);
+        iv.setImageBitmap(pic);
+        iv.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                Design.tap(v);
                 test.run();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(heightDp));
-        lp.topMargin = dp(18);
-        box.addView(f, lp);
+        k.addView(iv, 0, new LinearLayout.LayoutParams(-1, dp(heightDp)));
+        return k;
     }
 
     private void askBluetooth() {
@@ -349,29 +314,6 @@ public class EffectsActivity extends Activity {
         return true;
     }
 
-    private void section(String s) {
-        TextView t = text(s, 18);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(0, dp(30), 0, 0);
-        box.addView(t);
-    }
-
-    private void toggle(final String key, final String label) {
-        final TextView t = button(label, null);
-        refresh(t, key, label);
-        t.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                prefs.edit().putBoolean(key, !prefs.getBoolean(key, true)).apply();
-                refresh(t, key, label);
-            }
-        });
-    }
-
-    private void refresh(TextView t, String key, String label) {
-        t.setText((prefs.getBoolean(key, true) ? "✅  " : "⬜  ") + label);
-    }
-
     private void slider() {
         final TextView label = text("", 15);
         label.setPadding(0, dp(18), 0, dp(4));
@@ -406,22 +348,6 @@ public class EffectsActivity extends Activity {
         t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER);
         return t;
-    }
-
-    private TextView button(String label, View.OnClickListener click) {
-        TextView b = text(label, 16);
-        GradientDrawable glass = new GradientDrawable();
-        glass.setColor(0x26FFFFFF);
-        glass.setCornerRadius(dp(26));
-        glass.setStroke(dp(1), 0x55FFFFFF);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), glass, null));
-        b.setPadding(dp(18), dp(18), dp(18), dp(18));
-        if (click != null) b.setOnClickListener(click);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        p.topMargin = dp(14);
-        box.addView(b, p);
-        return b;
     }
 
     private int dp(int v) {

@@ -4,19 +4,12 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
-import android.graphics.drawable.RippleDrawable;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -24,138 +17,170 @@ import java.util.HashSet;
 import java.util.Set;
 
 public class NotifActivity extends Activity {
-    private TextView access, notes, state;
     private LinearLayout apps;
-    private float d;
-
-    @Override
-    protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
-        d = getResources().getDisplayMetrics().density;
-
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        box.setPadding(dp(22), dp(48), dp(22), dp(32));
-
-        ImageView logo = new ImageView(this);
-        try {
-            logo.setImageDrawable(getPackageManager().getApplicationIcon(getPackageName()));
-        } catch (PackageManager.NameNotFoundException ignored) { }
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(96), dp(96));
-        size.gravity = Gravity.CENTER_HORIZONTAL;
-        box.addView(logo, size);
-
-        TextView title = text("FLUX", 40);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        box.addView(title);
-        TextView sub = text("إشعاراتك تخرج من الكاميرا", 16);
-        sub.setAlpha(0.7f);
-        box.addView(sub);
-
-        access = button(box, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            }
-        });
-        notes = button(box, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-            }
-        });
-        button(box, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (DropService.instance == null) {
-                    Toast.makeText(NotifActivity.this, "فعّل إمكانية الوصول أولاً", Toast.LENGTH_LONG).show();
-                    return;
-                }
-                DropService.instance.show(new Note(getPackageName(), "الرسائل", "إميلي",
-                        "نعم، كان المخبز الصغير عند الناصية. هل تأتي معنا يوم السبت؟", null, null));
-            }
-        }).setText("✨  تجربة إشعار");
-        button(box, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (DropService.instance == null) {
-                    Toast.makeText(NotifActivity.this, "فعّل إمكانية الوصول أولاً", Toast.LENGTH_LONG).show();
-                    return;
-                }
-                state.setText(DropService.instance.showCharge());
-                state.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        state.setText(report());
-                    }
-                }, 1500);
-            }
-        }).setText("⚡  تجربة الشحن");
-        button(box, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + getPackageName())));
-            }
-        }).setText("الإذن رمادي؟ افتح معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيّدة");
-
-        apps = new LinearLayout(this);
-        apps.setOrientation(LinearLayout.VERTICAL);
-        box.addView(apps);
-
-        state = text("", 13);
-        state.setPadding(0, dp(18), 0, 0);
-        box.addView(state);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setFitsSystemWindows(true);
-        scroll.addView(box);
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.addView(new LiquidBg(this, new int[]{0xFF6A1B9A, 0xFF2E1A8F, 0xFF140F33}));
-        root.addView(scroll);
-        setContentView(root);
-    }
+    private String built = "";
 
     @Override
     protected void onResume() {
         super.onResume();
-        access.setText((enabled("enabled_accessibility_services", DropService.class) ? "✅" : "①")
-                + "  إمكانية الوصول (للرسم حول الكاميرا)");
-        notes.setText((enabled("enabled_notification_listeners", Listener.class) ? "✅" : "②")
-                + "  قراءة الإشعارات");
-        state.setText(report());
+        // نعيد رسم الصفحة فقط إن تغيّر شيء في الأذونات
+        if (!built.equals(signature())) build();
         listApps();
+    }
+
+    private String signature() {
+        return "" + enabled("enabled_accessibility_services", DropService.class)
+                + enabled("enabled_notification_listeners", Listener.class);
+    }
+
+    private boolean isOn() {
+        return Store.sp(this).getBoolean("fx_notif", true);
+    }
+
+    private void build() {
+        built = signature();
+        final boolean access = enabled("enabled_accessibility_services", DropService.class);
+        final boolean reading = enabled("enabled_notification_listeners", Listener.class);
+        LinearLayout box = Design.page(this, "الإشعارات", "مفتاح واحد للإشعارات والمكالمات والبلوتوث");
+
+        LinearLayout main = Design.card(this, box, 20);
+        final ImageView pic = new ImageView(this);
+        pic.setScaleType(ImageView.ScaleType.FIT_XY);
+        float d = getResources().getDisplayMetrics().density;
+        int w = getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 64);
+        pic.setImageBitmap(Art.trio(w, Ui.dp(this, 232), d));
+        pic.setAlpha(isOn() ? 1f : 0.35f);
+        main.addView(pic, new LinearLayout.LayoutParams(-1, Ui.dp(this, 232)));
+        final Design.Toggle toggle = new Design.Toggle(this);
+        toggle.set(isOn());
+        main.addView(Design.row(this, -1, 0, "قطرة FLUX", "إشعارات · مكالمات · بلوتوث", toggle));
+        main.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Design.tap(v);
+                boolean on = !isOn();
+                Store.sp(NotifActivity.this).edit().putBoolean("fx_notif", on).apply();
+                toggle.set(on);
+                pic.setAlpha(on ? 1f : 0.35f);
+                if (on) askAll();
+                else if (DropService.instance != null) DropService.instance.hideCall();
+            }
+        });
+
+        LinearLayout perms = Design.card(this, box, 14);
+        perm(perms, "الرسم حول الكاميرا", access, new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new Intent(NotifActivity.this, GuideActivity.class));
+            }
+        });
+        perm(perms, "قراءة الإشعارات", reading, new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+            }
+        });
+
+        box.addView(Ui.text(this, "جرّب", 14, 0x99FFFFFF, false), Ui.lp(this, 18));
+        box.addView(Design.pills(this,
+                Design.pill(this, "إشعار", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (ready()) DropService.instance.show(new Note(getPackageName(), "الرسائل", "إميلي",
+                                "نعم، كان المخبز الصغير عند الناصية. هل تأتي معنا يوم السبت؟", null, null));
+                    }
+                }),
+                Design.pill(this, "مكالمة", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (ready()) DropService.instance.testCall();
+                    }
+                }),
+                Design.pill(this, "بلوتوث", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (ready()) DropService.instance.testBluetooth();
+                    }
+                }),
+                Design.pill(this, "شحن", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (ready()) DropService.instance.showCharge();
+                    }
+                })), Ui.lp(this, 8));
+
+        apps = new LinearLayout(this);
+        apps.setOrientation(LinearLayout.VERTICAL);
+        box.addView(apps);
+        if (!DropService.lastError.isEmpty()) {
+            box.addView(Ui.text(this, DropService.lastError, 12, 0x77FFFFFF, false), Ui.lp(this, 16));
+        }
+        Design.show(this, box);
+    }
+
+    private void perm(LinearLayout card, String title, boolean ok, final Runnable fix) {
+        TextView end = Ui.text(this, ok ? "✓" : "أصلح", ok ? 18 : 13, ok ? 0xFF4ADE80 : Color.WHITE, true);
+        if (!ok) {
+            end.setBackground(Ui.glass(this, 0x668A5BFF, 0xFFB9A2FF, 14));
+            end.setPadding(Ui.dp(this, 14), Ui.dp(this, 7), Ui.dp(this, 14), Ui.dp(this, 7));
+        }
+        LinearLayout r = Design.row(this, -1, 0, title, null, end);
+        card.addView(r);
+        if (!ok) r.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                fix.run();
+            }
+        });
+    }
+
+    // عند التشغيل نطلب كل ما ينقص
+    private void askAll() {
+        if (android.os.Build.VERSION.SDK_INT >= 31
+                && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 7);
+            return;
+        }
+        if (!enabled("enabled_accessibility_services", DropService.class)) {
+            startActivity(new Intent(this, GuideActivity.class));
+        } else if (!enabled("enabled_notification_listeners", Listener.class)) {
+            Toast.makeText(this, "فعّل FLUX لقراءة الإشعارات", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (DropService.instance != null) DropService.instance.watchBluetooth();
+    }
+
+    private boolean ready() {
+        if (DropService.instance != null) return true;
+        startActivity(new Intent(this, GuideActivity.class));
+        return false;
     }
 
     // لا يسمح أندرويد لتطبيق بإيقاف منبثقات غيره، فنختصر الطريق إلى إعدادها
     private void listApps() {
+        if (apps == null) return;
         apps.removeAllViews();
         Set<String> seen = getSharedPreferences("qatra", MODE_PRIVATE).getStringSet("apps", new HashSet<String>());
         if (seen.isEmpty()) return;
-        TextView head = text("أوقف المنبثقة القديمة: اضغط التطبيق", 16);
-        head.setPadding(0, dp(26), 0, 0);
-        apps.addView(head);
+        apps.addView(Ui.text(this, "أوقف المنبثقة القديمة: اضغط التطبيق", 14, 0x99FFFFFF, false), Ui.lp(this, 22));
         PackageManager pm = getPackageManager();
         for (final String pkg : seen) {
             try {
                 String name = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
-                button(apps, new View.OnClickListener() {
+                Design.link(this, apps, 8, -1, 0, name, null, new Runnable() {
                     @Override
-                    public void onClick(View v) {
+                    public void run() {
                         startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                 .putExtra(Settings.EXTRA_APP_PACKAGE, pkg));
                     }
-                }).setText(name);
+                });
             } catch (PackageManager.NameNotFoundException ignored) { }
         }
-    }
-
-    private String report() {
-        return "النسخة 9 • الخدمة: " + (DropService.instance != null ? "متصلة ✅" : "غير متصلة ❌")
-                + (ChargeView.frames == 0 ? "" : "\nآخر شحن: " + ChargeView.frames + " إطار، " + ChargeView.reached + " ms")
-                + (DropService.lastError.isEmpty() ? "" : "\n" + DropService.lastError);
     }
 
     private boolean enabled(String key, Class<?> service) {
@@ -166,34 +191,5 @@ public class NotifActivity extends Activity {
             if (me.equals(ComponentName.unflattenFromString(one))) return true;
         }
         return false;
-    }
-
-    private TextView text(String s, int size) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(Color.WHITE);
-        t.setGravity(Gravity.CENTER);
-        return t;
-    }
-
-    private TextView button(LinearLayout box, View.OnClickListener click) {
-        TextView b = text("", 16);
-        GradientDrawable glass = new GradientDrawable();
-        glass.setColor(0x26FFFFFF);
-        glass.setCornerRadius(dp(26));
-        glass.setStroke(dp(1), 0x55FFFFFF);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF), glass, null));
-        b.setPadding(dp(18), dp(18), dp(18), dp(18));
-        b.setOnClickListener(click);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        p.topMargin = dp(18);
-        box.addView(b, p);
-        return b;
-    }
-
-    private int dp(int v) {
-        return (int) (v * d);
     }
 }

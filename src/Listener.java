@@ -57,7 +57,7 @@ public class Listener extends NotificationListenerService {
         remember(sbn.getPackageName());
 
         DropService drop = DropService.instance;
-        if (drop == null) return;
+        if (drop == null || !getSharedPreferences("qatra", MODE_PRIVATE).getBoolean("fx_notif", true)) return;
         drop.show(new Note(sbn.getPackageName(), appName(sbn.getPackageName()), title, text, picture(n, sbn.getPackageName()), n.contentIntent));
     }
 
@@ -72,7 +72,7 @@ public class Listener extends NotificationListenerService {
             }
             return;
         }
-        if (drop == null || !getSharedPreferences("qatra", MODE_PRIVATE).getBoolean("fx_call", true)) return;
+        if (drop == null || !getSharedPreferences("qatra", MODE_PRIVATE).getBoolean("fx_notif", true)) return;
         CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE);
         CharSequence x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
         String who = t != null && t.length() > 0 ? t.toString() : (x == null ? "" : x.toString());
