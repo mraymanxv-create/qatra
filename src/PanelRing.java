@@ -93,6 +93,9 @@ final class PanelRing {
             if (root == null || !"com.android.systemui".equals(String.valueOf(root.getPackageName()))) continue;
             big = true;
             walk(root, screen, found, seen, 0);
+            // ما انزلق تحت شريط الساعة والإعدادات لا يأخذ ضوءاً
+            int header = headerBottom(root, screen, 0);
+            for (int i = found.size() - 1; i >= 0; i--) if (found.get(i).top < header) found.remove(i);
         }
         for (RectF r : found) if (Math.abs(r.width() - r.height()) < 2) round++;
         if (big) report = "أزرار: " + found.size() + " · دائرية: " + round + " · شاشة " + screen.width() + "×" + screen.height() + "\n" + seen;
@@ -122,6 +125,19 @@ final class PanelRing {
         }
     }
 
+    // أسفل أزرار رأس اللوحة (الإعدادات ، الإطفاء ، القلم)
+    private int headerBottom(AccessibilityNodeInfo n, Rect screen, int depth) {
+        if (n == null || depth > 30) return 0;
+        int bottom = 0;
+        if (n.isVisibleToUser() && n.isClickable() && "android.view.View".equals(String.valueOf(n.getClassName()))) {
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            if (r.top < screen.height() * 0.15f && r.height() < 70 * d && r.width() < 70 * d) bottom = r.bottom;
+        }
+        for (int i = 0; i < n.getChildCount(); i++) bottom = Math.max(bottom, headerBottom(n.getChild(i), screen, depth + 1));
+        return bottom;
+    }
+
     private void walk(AccessibilityNodeInfo n, Rect screen, ArrayList<RectF> out, StringBuilder seen, int depth) {
         if (n == null || depth > 30 || out.size() > 40) return;
         if (n.isVisibleToUser() && (n.isClickable() || n.isCheckable() || n.getRangeInfo() != null)) {
@@ -146,7 +162,13 @@ final class PanelRing {
         if (small < 40 * d || small > 130 * d || r.left < 0 || r.right > screen.width()
                 || r.top < 0 || r.bottom > screen.height()) return null;
         float ratio = w / h;
-        if (ratio > 0.75f && ratio < 1.33f) {
+        // زر تحته اسم: المساحة أطول من عرضها ، والأيقونة دائرة في أعلاها
+        if (ratio > 0.55f && ratio < 0.9f) {
+            if (w > 110 * d) return null;
+            float dia = w * 0.65f, top = r.top + w * 0.04f;
+            return new RectF(r.exactCenterX() - dia / 2f, top, r.exactCenterX() + dia / 2f, top + dia);
+        }
+        if (ratio >= 0.9f && ratio < 1.33f) {
             if (small > 100 * d) return null;
             // مساحة لمس أعرض من ارتفاعها (أزرار الصف السفلي): الدائرة المرئية أصغر
             float half = (ratio > 1.15f ? small * 0.83f : small) / 2f;
@@ -209,7 +231,7 @@ final class PanelRing {
         Lights(Context c) {
             super(c);
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeCap(Paint.Cap.BUTT);
             p.setStrokeWidth(2 * d);
             glow.setShader(new RadialGradient(0, 0, 9 * d, new int[]{0xFFFFFFFF, 0x66FFFFFF, 0x00FFFFFF},
                     new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
