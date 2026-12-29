@@ -40,6 +40,14 @@ public class DropService extends AccessibilityService {
     private long camLast;
     private Motion motion;
     private PanelRing ring;
+    private StandbyView standby;
+    private WindowManager.LayoutParams standbyLp;
+    private final Runnable standbyRun = new Runnable() {
+        @Override
+        public void run() {
+            showStandby(false);
+        }
+    };
 
     void resetDock() {
         if (dock == null) return;
@@ -56,6 +64,9 @@ public class DropService extends AccessibilityService {
                     @Override
                     public void run() {
                         showCharge();
+                        // حركة الشحن أولاً ثم وضع المكتب
+                        main.removeCallbacks(standbyRun);
+                        if (prefs().getBoolean("fx_standby", true)) main.postDelayed(standbyRun, charge != null ? 4300 : 0);
                     }
                 }, 350);
             } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
@@ -66,7 +77,9 @@ public class DropService extends AccessibilityService {
                     }
                 }, 250);
             } else {
+                main.removeCallbacks(standbyRun);
                 removeCharge();
+                if (standby != null) standby.close();
             }
         }
     };
@@ -96,6 +109,8 @@ public class DropService extends AccessibilityService {
     public void onDestroy() {
         if (ring != null) ring.stop();
         if (PopupCloser.running != null) PopupCloser.running.finish("توقف");
+        main.removeCallbacks(standbyRun);
+        removeStandby();
         remove();
         removeCharge();
         removeUnlock();
@@ -118,6 +133,7 @@ public class DropService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (standby != null) return; // لا نضيف نوافذ فوق وضع المكتب
         if (motion != null) motion.onEvent(event);
         if (ring != null) ring.onEvent(event);
         int type = event.getEventType();
@@ -335,6 +351,7 @@ public class DropService extends AccessibilityService {
     }
 
     private void showNow(Note note) {
+        if (standby != null) return;
         KeyguardManager keys = getSystemService(KeyguardManager.class);
         if (keys != null && keys.isKeyguardLocked()) return; // لا نكشف الرسائل على شاشة القفل
         WindowManager wm = getSystemService(WindowManager.class);
@@ -383,6 +400,82 @@ public class DropService extends AccessibilityService {
         if (motion != null) motion.preview(open);
     }
 
+    // ===== وضع المكتب الزجاجي =====
+    void showStandby(boolean test) {
+        try {
+            if (standby != null) return;
+            if (!test) {
+                // موصول بالشاحن ولو أوقف الهاتف الشحن لحماية البطارية
+                Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                if (b == null || b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0) return;
+                if (getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL) return;
+                KeyguardManager keys = getSystemService(KeyguardManager.class);
+                if (dock != null && !keys.isKeyguardLocked() && dock.gameOnTop()) return;
+            }
+            removeCharge();
+            remove();
+            removeUnlock();
+            removeEdge();
+            removePanel();
+            removeCamFx();
+            removeCamCatcher();
+            removeDockBar();
+            if (dock != null) dock.remove();
+            WindowManager wm = getSystemService(WindowManager.class);
+            standbyLp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                            | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                            | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                            | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+                    PixelFormat.OPAQUE);
+            standbyLp.screenOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+            standbyLp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            standbyLp.setFitInsetsTypes(0);
+            standbyLp.screenBrightness = standbyLevel();
+            standby = new StandbyView(this);
+            wm.addView(standby, standbyLp);
+        } catch (Throwable t) {
+            lastError = "وضع المكتب: " + t;
+            standby = null;
+        }
+    }
+
+    // -1 = سطوع الهاتف
+    private float standbyLevel() {
+        SharedPreferences s = prefs();
+        int percent = s.getInt("sb_bright", 0);
+        if (s.getBoolean("sb_night", false)) {
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            int now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+            int from = s.getInt("sb_from", 23 * 60), to = s.getInt("sb_to", 6 * 60);
+            boolean night = from <= to ? now >= from && now < to : now >= from || now < to;
+            if (night) percent = s.getInt("sb_night_bright", 5);
+        }
+        return percent <= 0 ? -1f : percent / 100f;
+    }
+
+    void standbyBrightness() {
+        try {
+            if (standby == null || standbyLp.screenBrightness == standbyLevel()) return;
+            standbyLp.screenBrightness = standbyLevel();
+            getSystemService(WindowManager.class).updateViewLayout(standby, standbyLp);
+        } catch (Throwable t) {
+            lastError = "وضع المكتب: " + t;
+        }
+    }
+
+    void removeStandby() {
+        if (standby == null) return;
+        removeView(standby);
+        standby = null;
+        if (dock != null) dock.changed();
+        main.postDelayed(camSyncRun, 350);
+    }
+
     // دوامة الفتح
     void showUnlock(boolean force) {
         try {
@@ -413,7 +506,7 @@ public class DropService extends AccessibilityService {
     // نافذة صغيرة شفافة فوق الكاميرا تلتقط اللمسة، وتختفي في الألعاب والقفل والوضع الأفقي
     void camSync() {
         try {
-            boolean want = prefs().getBoolean("fx_cam", true);
+            boolean want = standby == null && prefs().getBoolean("fx_cam", true);
             KeyguardManager keys = getSystemService(KeyguardManager.class);
             WindowManager wm = getSystemService(WindowManager.class);
             if (want && keys != null && keys.isKeyguardLocked()) want = false;

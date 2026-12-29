@@ -83,6 +83,12 @@ public class EffectsActivity extends Activity {
                 open(2);
             }
         });
+        Design.link(this, box, 14, Design.GRID, 0xFF8FB8FF, "وضع المكتب الزجاجي", "ساعة وطقس وموعدك أثناء الشحن", new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new android.content.Intent(EffectsActivity.this, StandbySettings.class));
+            }
+        });
         Design.link(this, box, 36, Design.USER, 0xFF5CF2FF, "أنت وهاتفك", "ما يناسبك ويعمل على هاتفك", new Runnable() {
             @Override
             public void run() {
