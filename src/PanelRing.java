@@ -32,6 +32,7 @@ final class PanelRing {
     private boolean scanning;
     private String last = "";
     private int empty;
+    private int labelWidth; // عرض مساحة الزر الذي تحته اسم
     private String report = "";
 
     PanelRing(DropService service) {
@@ -92,6 +93,7 @@ final class PanelRing {
             AccessibilityNodeInfo root = w.getRoot();
             if (root == null || !"com.android.systemui".equals(String.valueOf(root.getPackageName()))) continue;
             big = true;
+            findLabelWidth(root, 0);
             walk(root, screen, found, seen, 0);
             // ما انزلق تحت شريط الساعة والإعدادات لا يأخذ ضوءاً
             int header = headerBottom(root, screen, 0);
@@ -123,6 +125,18 @@ final class PanelRing {
         if (!report.equals(Store.sp(s).getString("ring_debug", ""))) {
             Store.sp(s).edit().putString("ring_debug", report).apply();
         }
+    }
+
+    // الزر ذو الاسم في سطرين أطول من عرضه بوضوح ، ومنه نعرف عرض إخوته ذوي السطر الواحد
+    private void findLabelWidth(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 30) return;
+        if (n.isVisibleToUser() && n.isClickable() && "android.widget.Button".equals(String.valueOf(n.getClassName()))) {
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            float ratio = r.width() / (float) Math.max(1, r.height());
+            if (ratio > 0.55f && ratio < 0.83f && r.width() >= 40 * d && r.width() <= 110 * d) labelWidth = r.width();
+        }
+        for (int i = 0; i < n.getChildCount(); i++) findLabelWidth(n.getChild(i), depth + 1);
     }
 
     // أسفل أزرار رأس اللوحة (الإعدادات ، الإطفاء ، القلم)
@@ -163,9 +177,10 @@ final class PanelRing {
                 || r.top < 0 || r.bottom > screen.height()) return null;
         float ratio = w / h;
         // زر تحته اسم: المساحة أطول من عرضها ، والأيقونة دائرة في أعلاها
-        if (ratio > 0.55f && ratio < 0.9f) {
+        boolean labelled = Math.abs(w - labelWidth) <= 3 && ratio > 0.55f && ratio < 1.2f;
+        if (labelled || (ratio > 0.55f && ratio < 0.9f)) {
             if (w > 110 * d) return null;
-            float dia = w * 0.65f, top = r.top + w * 0.04f;
+            float dia = w * 0.645f, top = r.top + w * 0.065f;
             return new RectF(r.exactCenterX() - dia / 2f, top, r.exactCenterX() + dia / 2f, top + dia);
         }
         if (ratio >= 0.9f && ratio < 1.33f) {
