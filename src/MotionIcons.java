@@ -16,9 +16,10 @@ import java.util.List;
 // أسماء التطبيقات وأيقوناتها
 final class MotionIcons {
     private final Context c;
-    private final HashMap<String, String> labels = new HashMap<>();
+    private volatile HashMap<String, String> labels = new HashMap<>();
     private final HashMap<String, Bitmap> icons = new HashMap<>();
-    private long loadedAt;
+    private volatile long loadedAt;
+    private volatile boolean loading, changed;
 
     MotionIcons(Context c) {
         this.c = c;
@@ -29,11 +30,14 @@ final class MotionIcons {
         loadedAt = SystemClock.uptimeMillis();
         try {
             PackageManager pm = c.getPackageManager();
-            labels.clear();
-            icons.clear();
+            HashMap<String, String> fresh = new HashMap<>();
             for (ResolveInfo r : pm.queryIntentActivities(
                     new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
-                labels.put(String.valueOf(r.loadLabel(pm)).trim(), r.activityInfo.packageName);
+                fresh.put(MotionNames.clean(String.valueOf(r.loadLabel(pm))), r.activityInfo.packageName);
+            }
+            if (!fresh.equals(labels)) {
+                labels = fresh;
+                changed = true;
             }
         } catch (Throwable ignored) { }
     }
@@ -44,16 +48,30 @@ final class MotionIcons {
 
     // اسم الأيقونة كما تعرضها الصفحة الرئيسية، وقد يليه عدد الإشعارات
     String match(CharSequence text) {
-        if (text == null) return null;
-        String t = text.toString().trim();
-        String pkg = labels.get(t);
-        int cut = t.indexOf(',');
-        if (pkg == null && cut > 0) pkg = labels.get(t.substring(0, cut).trim());
-        return pkg;
+        return text == null ? null : MotionNames.match(text.toString(), labels);
     }
 
+    boolean reloadIfOlder(long age) {
+        if (SystemClock.uptimeMillis() - loadedAt <= age) return false;
+        load();
+        return true;
+    }
+
+    // التحديث الدوري في الخلفية حتى لا يوقف الرسم
     void refresh() {
-        if (SystemClock.uptimeMillis() - loadedAt > 60000) load();
+        if (changed) {
+            changed = false;
+            icons.clear();
+        }
+        if (loading || SystemClock.uptimeMillis() - loadedAt <= 60000) return;
+        loading = true;
+        new Thread() {
+            @Override
+            public void run() {
+                load();
+                loading = false;
+            }
+        }.start();
     }
 
     Bitmap icon(String pkg) {

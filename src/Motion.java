@@ -1,6 +1,8 @@
 package com.qatra.app;
 
 import android.accessibilityservice.AccessibilityService;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
 import android.app.KeyguardManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -19,13 +21,19 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 // يلتقط فتح التطبيقات وإغلاقها ويشغّل الحركة فوق الشاشة
 final class Motion {
     static final int[] SPEEDS = {800, 1150, 1600};
+    // آخر سبب لتخطي الحركة، يظهر في صفحة الحركات
+    static String lastSkip = "";
 
     private final AccessibilityService s;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -36,6 +44,9 @@ final class Motion {
     private long tappedAt;
     private View view;
     private View watcher; // نافذة نقطة واحدة تنتبه لأي لمسة جديدة
+    private long ignoreUntil; // لمسات تُهمل في أول لحظة من الفتح
+    private Set<String> widgetApps = new HashSet<>();
+    private long widgetAppsAt;
 
     Motion(AccessibilityService s) {
         this.s = s;
@@ -55,9 +66,18 @@ final class Motion {
         return s.getResources().getDisplayMetrics().density;
     }
 
+    private static void skip(String why) {
+        lastSkip = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date()) + "  " + why;
+    }
+
     private final Runnable rescan = new Runnable() {
         @Override
         public void run() {
+            // قراءة الصفحة ثقيلة: لا نقرأها أثناء الحركة حتى لا تتقطّع
+            if (view != null) {
+                main.postDelayed(this, 250);
+                return;
+            }
             List<MotionArt.Item> found = scan();
             if (found.size() > 2) page = found;
         }
@@ -106,15 +126,35 @@ final class Motion {
         return false;
     }
 
-    // محتوى الويدج يأتي من تطبيقه لا من الصفحة الرئيسية
+    // الويدجت: حاوية ويدجت، أو محتوى معرّفه من تطبيق يقدّم ويدجات.
+    // اختلاف البادئة وحده لا يكفي للرفض (مكتبات واجهة سامسونج لها بادئات أخرى)
     private boolean widget(AccessibilityNodeInfo n) {
         for (int i = 0; n != null && i < 8; i++, n = n.getParent()) {
             if (String.valueOf(n.getClassName()).contains("WidgetHostView")) return true;
             String id = n.getViewIdResourceName();
-            if (id != null && !id.startsWith(home + ":") && !id.startsWith("android:")
-                    && !id.contains("launcher")) return true;
+            if (id == null) continue;
+            int colon = id.indexOf(':');
+            if (colon <= 0) continue;
+            String from = id.substring(0, colon);
+            if (!from.equals(home) && !from.equals("android") && !from.contains("launcher")
+                    && widgetApps().contains(from)) return true;
         }
         return false;
+    }
+
+    private Set<String> widgetApps() {
+        long now = SystemClock.uptimeMillis();
+        if (widgetAppsAt == 0 || now - widgetAppsAt > 10 * 60000L) {
+            widgetAppsAt = now;
+            try {
+                Set<String> found = new HashSet<>();
+                for (AppWidgetProviderInfo i : AppWidgetManager.getInstance(s).getInstalledProviders()) {
+                    found.add(i.provider.getPackageName());
+                }
+                widgetApps = found;
+            } catch (Throwable ignored) { }
+        }
+        return widgetApps;
     }
 
     // الأيقونة صغيرة ، وما كان أكبر من ذلك فهو ويدج
@@ -166,21 +206,61 @@ final class Motion {
         }
     }
 
-    // لمسة أيقونة: نبدأ فوراً بالأماكن المحفوظة
-    private void tap(AccessibilityEvent e) {
+    private String named(AccessibilityEvent e) {
         String pkg = icons.match(e.getContentDescription());
         for (int i = 0; pkg == null && i < e.getText().size(); i++) pkg = icons.match(e.getText().get(i));
+        return pkg;
+    }
+
+    private static MotionArt.Item find(List<MotionArt.Item> list, String pkg) {
+        for (MotionArt.Item i : list) if (i.pkg.equals(pkg)) return i;
+        return null;
+    }
+
+    // لمسة أيقونة: نبدأ فوراً بالأماكن المحفوظة
+    private void tap(AccessibilityEvent e) {
+        String pkg = named(e);
+        // ربما ثُبّت التطبيق أو تغيّر اسمه بعد قراءة القائمة
+        if (pkg == null && icons.reloadIfOlder(5000)) pkg = named(e);
+        if (pkg == null) {
+            skip("اسم غير معروف: " + e.getText() + " " + e.getContentDescription());
+            return;
+        }
         AccessibilityNodeInfo node = e.getSource();
-        if (pkg == null || node == null || widget(node)) return;
         Rect r = new Rect();
-        node.getBoundsInScreen(r);
-        if (!iconSized(r)) return;
+        if (node != null) node.getBoundsInScreen(r);
+        MotionArt.Item sel = null;
+        if (!r.isEmpty()) {
+            if (widget(node)) {
+                skip("ويدجت: " + pkg);
+                return;
+            }
+            if (!iconSized(r)) {
+                skip("العنصر أكبر من أيقونة: " + r.width() + "×" + r.height());
+                return;
+            }
+            sel = item(pkg, r);
+        }
         AccessibilityNodeInfo root = homeRoot();
-        if (root != null && recents(root, 0)) return;
+        if (root != null && recents(root, 0)) {
+            skip("شاشة التطبيقات الأخيرة");
+            return;
+        }
+        if (sel == null) {
+            // لم يعطنا الهاتف مكان العنصر: نبحث عن الأيقونة باسمها
+            sel = find(page, pkg);
+            if (sel == null) {
+                page = scan();
+                sel = find(page, pkg);
+            }
+            if (sel == null) {
+                skip("لم نجد مكان الأيقونة: " + pkg);
+                return;
+            }
+        }
         main.removeCallbacks(rescan);
         main.removeCallbacks(closing);
         tappedAt = SystemClock.uptimeMillis();
-        MotionArt.Item sel = item(pkg, r);
         // إن لم تطابق الأماكن المحفوظة هذه اللمسة فالصفحة تغيّرت
         if (!near(page, sel)) page = scan();
         play(true, pkg, sel, page);
@@ -197,15 +277,15 @@ final class Motion {
                 List<MotionArt.Item> now = scan();
                 if (now.size() > 2) {
                     page = now;
-                    for (MotionArt.Item i : now) {
-                        if (i.pkg.equals(closingPkg)) {
-                            play(false, closingPkg, i, now);
-                            return;
-                        }
+                    MotionArt.Item i = find(now, closingPkg);
+                    if (i != null) {
+                        play(false, closingPkg, i, now);
+                        return;
                     }
-                } else if (++tries < 3) {
-                    main.postDelayed(this, 90);
                 }
+                // الصفحة قد لا تكون استقرت بعد
+                if (++tries < 6) main.postDelayed(this, 100);
+                else skip("إغلاق: لا أيقونة ظاهرة لـ " + closingPkg);
             } catch (Throwable t) {
                 DropService.lastError = "الحركات: " + t;
             }
@@ -226,6 +306,7 @@ final class Motion {
                 closingPkg = current;
                 tries = 0;
                 main.removeCallbacks(closing);
+                ignoreUntil = 0;
                 watch();
                 main.postDelayed(closing, 160);
             }
@@ -256,7 +337,10 @@ final class Motion {
 
     private void play(final boolean open, String pkg, MotionArt.Item at, List<MotionArt.Item> all) {
         KeyguardManager keys = s.getSystemService(KeyguardManager.class);
-        if (keys != null && keys.isKeyguardLocked()) return;
+        if (keys != null && keys.isKeyguardLocked()) {
+            skip("الشاشة مقفلة");
+            return;
+        }
         remove();
         final WindowManager wm = s.getSystemService(WindowManager.class);
         Rect screen = wm.getMaximumWindowMetrics().getBounds();
@@ -310,7 +394,15 @@ final class Motion {
         try {
             wm.addView(v, p);
             view = v;
-            watch();
+            if (open) {
+                // لمسة الفتح نفسها يجب ألا تلغي الحركة
+                main.removeCallbacks(unwatch);
+                unwatch.run();
+                ignoreUntil = SystemClock.uptimeMillis() + 250;
+                main.postDelayed(arm, 200);
+            } else {
+                watch();
+            }
             final View mine = v;
             // احتياط: لا تبقى النافذة أبداً
             main.postDelayed(new Runnable() {
@@ -321,8 +413,16 @@ final class Motion {
             }, time + 800);
         } catch (Throwable t) {
             DropService.lastError = "الحركات: " + t;
+            skip("تعذر فتح النافذة");
         }
     }
+
+    private final Runnable arm = new Runnable() {
+        @Override
+        public void run() {
+            if (view != null) watch();
+        }
+    };
 
     // أي لمسة أو سحبة جديدة توقف الحركة فوراً
     private final Runnable stop = new Runnable() {
@@ -350,7 +450,8 @@ final class Motion {
         View w = new View(s) {
             @Override
             public boolean onTouchEvent(android.view.MotionEvent e) {
-                if (e.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE) main.post(stop);
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE
+                        && SystemClock.uptimeMillis() >= ignoreUntil) main.post(stop);
                 return false;
             }
         };
@@ -372,6 +473,7 @@ final class Motion {
     }
 
     void remove() {
+        main.removeCallbacks(arm);
         if (view == null) return;
         try {
             s.getSystemService(WindowManager.class).removeView(view);
