@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:id="@+id/g_img" android:layout_width="match_parent" android:layout_height="match_parent"
+      android:scaleType="fitCenter"/>
+  <AnalogClock android:layout_width="match_parent" android:layout_height="match_parent" android:padding="6dp"
+      android:dial="@drawable/g_dial" android:hand_hour="@drawable/g_hour" android:hand_minute="@drawable/g_minute"
+      android:hand_second="@drawable/g_second"/>
+</FrameLayout>

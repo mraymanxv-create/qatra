@@ -18,10 +18,32 @@ import android.widget.Toast;
 
 public class WidgetsActivity extends Activity {
     private ImageView prev, prev2;
+    private ImageView[] glass;
+
+    private void paintGlass() {
+        for (int i = 0; i < glass.length; i++) glass[i].setImageBitmap(GlassArt.render(this, i, true));
+    }
+
+    // ضغطة على البلاطة تضيفها ؛ والطقس يسأل عن الموقع أولاً
+    private void add(int type) {
+        if (type == Glass.WEATHER && WeatherData.read(this).place.length() == 0) {
+            startActivity(new android.content.Intent(this, PlaceActivity.class));
+            return;
+        }
+        if (type == Glass.MUSIC && !MusicData.allowed(this)) {
+            Toast.makeText(this, "بعد الإضافة اضغط على الويدجت لتفعيل قراءة الإشعارات", Toast.LENGTH_LONG).show();
+        }
+        try {
+            AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, Glass.TYPES[type]), null, null);
+        } catch (Throwable t) {
+            Toast.makeText(this, "اضغط مطولاً على الشاشة الرئيسية ← الأدوات ← FLUX", Toast.LENGTH_LONG).show();
+        }
+    }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (glass != null) paintGlass();
         if (prev != null) prev.setImageBitmap(ClockArt.render(this, 720, 340));
         if (prev2 != null) prev2.setImageBitmap(SearchArt.render(this, 720, 130));
     }
@@ -46,11 +68,42 @@ public class WidgetsActivity extends Activity {
         box.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("اضغط على أي ودجة لتفتح إعداداتها");
+        sub.setText("اضغط على بلاطة زجاجية لإضافتها ، وعلى الساعة أو البحث لإعداداتهما");
         sub.setTextSize(14);
         sub.setTextColor(0xAAFFFFFF);
         sub.setPadding(0, dp(4), 0, dp(16));
         box.addView(sub);
+
+        glass = new ImageView[Glass.TYPES.length];
+        for (int i = 0; i < glass.length; i += 2) {
+            LinearLayout pair = new LinearLayout(this);
+            for (int j = i; j < i + 2; j++) {
+                final int type = j;
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                glass[j] = new ImageView(this);
+                glass[j].setAdjustViewBounds(true);
+                cell.addView(glass[j], new LinearLayout.LayoutParams(-1, -2));
+                TextView name = Ui.text(this, Glass.NAMES[j], 13, 0xCCFFFFFF, false);
+                name.setGravity(Gravity.CENTER);
+                cell.addView(name);
+                cell.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        add(type);
+                    }
+                });
+                pair.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            box.addView(pair, Ui.lp(this, 8));
+        }
+        box.addView(Ui.button(this, "موقع الطقس", false, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(WidgetsActivity.this, PlaceActivity.class));
+            }
+        }), Ui.lp(this, 12));
+        paintGlass();
 
         prev = new ImageView(this);
         prev.setImageBitmap(ClockArt.render(this, 720, 340));

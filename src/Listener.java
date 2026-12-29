@@ -22,6 +22,7 @@ public class Listener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         ClockWidget.watch(this);
+        MusicData.listen(this);
     }
 
     @Override

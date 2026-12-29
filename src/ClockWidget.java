@@ -49,6 +49,7 @@ public class ClockWidget extends AppWidgetProvider {
     }
 
     static void updateAll(Context c) {
+        Glass.updateAll(c);
         SearchWidget.updateAll(c);
         BallWidget.updateAll(c);
         try {
@@ -74,5 +75,6 @@ public class ClockWidget extends AppWidgetProvider {
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         f.addAction(Intent.ACTION_DATE_CHANGED);
         app.registerReceiver(ticker, f);
+        Glass.watch(app);
     }
 }

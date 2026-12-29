@@ -5,6 +5,7 @@
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
   </queries>
   <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -62,6 +63,33 @@
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/clock_widget"/>
     </receiver>
+    <receiver android:name=".Glass$Digital" android:exported="true" android:label="FLUX رقمية">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/g_digital"/>
+    </receiver>
+    <receiver android:name=".Glass$Analog" android:exported="true" android:label="FLUX عقارب">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/g_analog"/>
+    </receiver>
+    <receiver android:name=".Glass$Weather" android:exported="true" android:label="FLUX طقس">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/g_weather"/>
+    </receiver>
+    <receiver android:name=".Glass$Battery" android:exported="true" android:label="FLUX بطارية">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/g_battery"/>
+    </receiver>
+    <receiver android:name=".Glass$Music" android:exported="true" android:label="FLUX موسيقى">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/g_music"/>
+    </receiver>
+    <receiver android:name=".Glass$Date" android:exported="true" android:label="FLUX تاريخ">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/g_date"/>
+    </receiver>
+    <activity android:name=".PlaceActivity" android:exported="true">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+    </activity>
     <service android:name=".DropService" android:exported="false" android:label="FLUX"
         android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
       <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
