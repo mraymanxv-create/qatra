@@ -132,7 +132,10 @@ final class PanelRing {
                         .append(" @").append(r.left).append(',').append(r.top).append('\n');
             }
             RectF shape = shapeOf(r, screen);
-            if (shape != null && !overlaps(out, shape)) out.add(shape);
+            // مربع «View» الصغير هو مقبض اللوحة وليس زراً
+            if (shape != null && shape.width() == shape.height()
+                    && "android.view.View".equals(String.valueOf(n.getClassName()))) shape = null;
+            if (shape != null) add(out, shape);
         }
         for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), screen, out, seen, depth + 1);
     }
@@ -145,7 +148,8 @@ final class PanelRing {
         float ratio = w / h;
         if (ratio > 0.75f && ratio < 1.33f) {
             if (small > 100 * d) return null;
-            float half = small / 2f;
+            // مساحة لمس أعرض من ارتفاعها (أزرار الصف السفلي): الدائرة المرئية أصغر
+            float half = (ratio > 1.15f ? small * 0.83f : small) / 2f;
             return new RectF(r.exactCenterX() - half, r.exactCenterY() - half, r.exactCenterX() + half, r.exactCenterY() + half);
         }
         if (ratio >= 2.2f && w > screen.width() * 0.4f) return new RectF(r);
@@ -153,11 +157,15 @@ final class PanelRing {
         return null;
     }
 
-    private boolean overlaps(ArrayList<RectF> all, RectF r) {
+    // سامسونج تعطي لكل زر مساحتين: لمس كبيرة ودائرة مرئية داخلها، فنأخذ المرئية
+    private void add(ArrayList<RectF> all, RectF r) {
         for (RectF o : all) {
-            if (o.contains(r.centerX(), r.centerY()) || r.contains(o.centerX(), o.centerY())) return true;
+            if (!o.contains(r.centerX(), r.centerY()) && !r.contains(o.centerX(), o.centerY())) continue;
+            boolean circles = o.width() == o.height() && r.width() == r.height();
+            if (circles && r.width() < o.width() && r.width() > o.width() * 0.8f) o.set(r);
+            return;
         }
-        return false;
+        all.add(r);
     }
 
     private void show(ArrayList<RectF> tiles) {
