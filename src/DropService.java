@@ -134,6 +134,11 @@ public class DropService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (standby != null) return; // لا نضيف نوافذ فوق وضع المكتب
+        // تغيّر المحتوى تطلبه الهالة وحدها ، ولا يمر على بقية الميزات
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            if (ring != null) ring.onEvent(event);
+            return;
+        }
         if (motion != null) motion.onEvent(event);
         if (ring != null) ring.onEvent(event);
         int type = event.getEventType();

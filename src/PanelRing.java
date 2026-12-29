@@ -1,5 +1,6 @@
 package com.qatra.app;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -29,7 +30,9 @@ final class PanelRing {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final float d;
     private Lights view;
-    private boolean scanning;
+    private boolean scanning, pending, settled;
+    private long due, lookedAt;
+    private ArrayList<RectF> shown = new ArrayList<RectF>(); // ما ترسمه الهالة الآن
     private String last = "";
     private int empty;
     private int labelWidth; // عرض مساحة الزر الذي تحته اسم
@@ -43,6 +46,8 @@ final class PanelRing {
     private final Runnable scan = new Runnable() {
         @Override
         public void run() {
+            pending = false;
+            lookedAt = SystemClock.uptimeMillis();
             boolean again = false;
             try {
                 again = look();
@@ -50,7 +55,8 @@ final class PanelRing {
                 DropService.lastError = "الهالة: " + t;
             }
             if (again) {
-                main.postDelayed(this, 200);
+                // سريع أثناء الحركة ، وأبطأ بعد الاستقرار لتوفير البطارية
+                schedule(settled ? 135 : empty > 8 ? 200 : 55);
             } else {
                 scanning = false;
                 hide();
@@ -58,21 +64,54 @@ final class PanelRing {
         }
     };
 
-    // أي حركة من واجهة النظام قد تعني أن اللوحة فُتحت
+    // لا نؤخّر فحصاً قريباً أصلاً ، حتى لا تؤجله أحداث التمرير المتتالية
+    private void schedule(long delay) {
+        long when = SystemClock.uptimeMillis() + delay;
+        if (pending && due <= when) return;
+        main.removeCallbacks(scan);
+        pending = true;
+        due = when;
+        main.postAtTime(scan, when);
+    }
+
+    private void cancel() {
+        main.removeCallbacks(scan);
+        pending = false;
+    }
+
     void onEvent(AccessibilityEvent e) {
-        if (scanning) return;
         int type = e.getEventType();
-        boolean system = "com.android.systemui".equals(String.valueOf(e.getPackageName()));
+        String from = String.valueOf(e.getPackageName());
+        boolean system = "com.android.systemui".equals(from);
+
+        // عاد المستخدم للرئيسية أو لتطبيق: نخفي فوراً ثم نتأكد بعد لحظة
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !system) {
+            if (!scanning || e.getPackageName() == null || from.equals(s.getPackageName())) return;
+            hide();
+            cancel();
+            last = "";
+            empty = 0;
+            schedule(250);
+            return;
+        }
+        // اللوحة تتحرك والهالات ظاهرة: نقرأ الأماكن الجديدة حالاً
+        if (system && view != null && (type == AccessibilityEvent.TYPE_VIEW_SCROLLED
+                || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
+            schedule(Math.max(0, 35 - (SystemClock.uptimeMillis() - lookedAt)));
+            return;
+        }
+        if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return;
         if (!system && type != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return;
-        if (!Store.sp(s).getBoolean("fx_ring", true)) return;
+        if (scanning || !Store.sp(s).getBoolean("fx_ring", true)) return;
         scanning = true;
         empty = 0;
-        main.postDelayed(scan, 120);
+        schedule(50);
     }
 
     void stop() {
-        main.removeCallbacks(scan);
+        cancel();
         scanning = false;
+        last = "";
         hide();
     }
 
@@ -105,19 +144,43 @@ final class PanelRing {
             // ليست اللوحة (أو أُغلقت)
             if (big && found.size() >= 3 && !Store.sp(s).getBoolean("ring_ok", false)) save();
             last = "";
+            settled = false;
             hide();
-            return ++empty < 8;
+            return ++empty < 16;
         }
         empty = 0;
-        save();
-        Store.sp(s).edit().putBoolean("ring_ok", true).apply();
+        if (!Store.sp(s).getBoolean("ring_ok", false)) Store.sp(s).edit().putBoolean("ring_ok", true).apply();
         StringBuilder now = new StringBuilder();
         for (RectF r : found) now.append((int) r.left).append(',').append((int) r.top).append(';');
-        // لا نرسم أثناء حركة اللوحة: ننتظر قراءتين متطابقتين
-        if (now.toString().equals(last)) show(found);
-        else hide();
+        boolean same = now.toString().equals(last);
         last = now.toString();
+        if (view != null && !same) {
+            // رفع أو سحب خفيف: الهالات تتبع الأزرار. تغيّر كبير: تختفي فوراً
+            if (follows(shown, found)) show(found);
+            else hide();
+        } else if (same) {
+            // أول ظهور يحتاج قراءتين متطابقتين
+            if (view == null) show(found);
+            save();
+        }
+        settled = same && view != null;
         return true;
+    }
+
+    // هل الجديد هو القديم نفسه بإزاحة عمودية صغيرة؟
+    private boolean follows(ArrayList<RectF> old, ArrayList<RectF> now) {
+        if (Math.abs(old.size() - now.size()) > 4) return false;
+        int matched = 0;
+        for (RectF a : now) {
+            for (RectF b : old) {
+                if (Math.abs(a.left - b.left) <= 4 && Math.abs(a.width() - b.width()) <= 4
+                        && Math.abs(a.height() - b.height()) <= 4 && Math.abs(a.top - b.top) <= 80 * d) {
+                    matched++;
+                    break;
+                }
+            }
+        }
+        return matched >= now.size() * 0.8f;
     }
 
     // تقرير لما رآه FLUX في اللوحة، يُنسخ من صفحة الأزرار عند الحاجة
@@ -222,16 +285,35 @@ final class PanelRing {
                 DropService.lastError = "الهالة: " + t;
                 return;
             }
+            listen(true);
         }
+        shown = tiles;
         view.set(tiles);
+    }
+
+    // تغيّر محتوى النوافذ حدث كثير جداً: نطلبه فقط والهالات ظاهرة
+    private void listen(boolean on) {
+        try {
+            AccessibilityServiceInfo info = s.getServiceInfo();
+            if (info == null) return;
+            int types = on ? info.eventTypes | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                    : info.eventTypes & ~AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
+            if (types == info.eventTypes) return;
+            info.eventTypes = types;
+            s.setServiceInfo(info);
+        } catch (Throwable t) {
+            DropService.lastError = "الهالة: " + t;
+        }
     }
 
     private void hide() {
         if (view == null) return;
         try {
-            s.getSystemService(WindowManager.class).removeView(view);
+            s.getSystemService(WindowManager.class).removeViewImmediate(view);
         } catch (Throwable ignored) { }
         view = null;
+        settled = false;
+        listen(false);
     }
 
     private final class Lights extends View {
@@ -266,10 +348,11 @@ final class PanelRing {
 
         @Override
         protected void onDraw(Canvas c) {
+            if (PanelRing.this.view != this) return; // أُخفيت: لا نحسب شيئاً
             getLocationOnScreen(at);
             c.translate(-at[0], -at[1]);
             long t = SystemClock.uptimeMillis() - born;
-            float fade = Math.min(1f, t / 300f);
+            float fade = Math.min(1f, t / 150f);
             for (int i = 0; i < paths.size(); i++) {
                 PathMeasure m = paths.get(i);
                 float len = m.getLength();
