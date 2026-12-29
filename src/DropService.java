@@ -39,6 +39,7 @@ public class DropService extends AccessibilityService {
     private long dockClosed;
     private long camLast;
     private Motion motion;
+    private PanelRing ring;
 
     void resetDock() {
         if (dock == null) return;
@@ -73,6 +74,7 @@ public class DropService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         instance = this;
+        if (ring == null) ring = new PanelRing(this);
         if (dock == null) dock = new CornerDock(this);
         dock.changed();
         if (motion == null) motion = new Motion(this);
@@ -92,6 +94,7 @@ public class DropService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        if (ring != null) ring.stop();
         if (PopupCloser.running != null) PopupCloser.running.finish("توقف");
         remove();
         removeCharge();
@@ -116,6 +119,7 @@ public class DropService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (motion != null) motion.onEvent(event);
+        if (ring != null) ring.onEvent(event);
         int type = event.getEventType();
         if (type == AccessibilityEvent.TYPE_VIEW_CLICKED || type == AccessibilityEvent.TYPE_VIEW_SCROLLED) return;
         if (dock != null) dock.changed();

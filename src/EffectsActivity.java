@@ -147,6 +147,21 @@ public class EffectsActivity extends Activity {
             }
         }), Ui.lp(this, 8));
 
+        LinearLayout ring = switchCard("fx_ring", "هالة اللوحة السريعة", "ضوء يدور حول كل زر عند سحب اللوحة");
+        ring.addView(Design.pill(this, "نسخ تقرير اللوحة للمطور", new Runnable() {
+            @Override
+            public void run() {
+                String report = prefs.getString("ring_debug", "");
+                if (report.isEmpty()) {
+                    Toast.makeText(EffectsActivity.this, "اسحب اللوحة السريعة كاملة أولاً", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                getSystemService(android.content.ClipboardManager.class)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("FLUX", report));
+                Toast.makeText(EffectsActivity.this, "نُسخ، الصقه في المحادثة", Toast.LENGTH_SHORT).show();
+            }
+        }), Ui.lp(this, 8));
+
         LinearLayout now = switchCard("fx_now", "Now Bar", "مواعيدي القادمة على شاشة القفل");
         if (Profile.student(this)) {
             now.addView(Design.pills(this, nowPill("قبل الحصة", 0), nowPill("أثناءها", 1), nowPill("ملخص الصباح", 2)), Ui.lp(this, 8));
