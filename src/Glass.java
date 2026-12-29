@@ -101,6 +101,7 @@ public class Glass extends AppWidgetProvider {
         power = new BroadcastReceiver() {
             @Override
             public void onReceive(Context ctx, Intent i) {
+                if (!ctx.getSystemService(android.os.PowerManager.class).isInteractive()) return;
                 int now = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 10 + i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
                 if (now != lastPower) {
                     lastPower = now;

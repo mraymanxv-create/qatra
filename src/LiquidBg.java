@@ -9,15 +9,16 @@ import android.view.View;
 
 // خلفية الصفحات: تدرّج داكن + توهج سائل يتحرك مع الميلان
 final class LiquidBg extends View {
-    private final Paint p = new Paint();
+    private final Paint back = new Paint();
     private final int[] cols;
+    private boolean running;
 
     private final Runnable loop = new Runnable() {
         @Override
         public void run() {
             Tilt.smooth();
             invalidate();
-            postDelayed(this, 20);
+            postDelayed(this, 33);
         }
     };
 
@@ -26,27 +27,46 @@ final class LiquidBg extends View {
         this.cols = cols;
     }
 
+    // الحركة والمستشعر يعملان فقط والصفحة ظاهرة
+    private void run(boolean on) {
+        if (on == running) return;
+        running = on;
+        if (on) {
+            Tilt.start(getContext());
+            post(loop);
+        } else {
+            removeCallbacks(loop);
+            Tilt.stop();
+        }
+    }
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        Tilt.start(getContext());
-        removeCallbacks(loop);
-        post(loop);
+        run(getWindowVisibility() == VISIBLE);
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        run(visibility == VISIBLE && isAttachedToWindow());
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        removeCallbacks(loop);
-        Tilt.stop();
+        run(false);
         super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        back.setShader(new LinearGradient(0, 0, w, h, cols, null, Shader.TileMode.CLAMP));
     }
 
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
-        p.setShader(new LinearGradient(0, 0, w, h, cols, null, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, p);
-        p.setShader(null);
+        c.drawRect(0, 0, w, h, back);
         Liquid.draw(c, 0, 0, w, h, 0.6f, 0.5f);
     }
 }

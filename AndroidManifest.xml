@@ -27,6 +27,7 @@
     <activity android:name=".NotifActivity" android:exported="false"/>
     <activity android:name=".EffectsActivity" android:exported="false"/>
     <activity android:name=".StandbySettings" android:exported="false"/>
+    <activity android:name=".DevActivity" android:exported="false"/>
     <activity android:name=".CornerActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>
     <activity android:name=".WidgetsActivity" android:exported="false"/>
     <receiver android:name=".SearchWidget" android:exported="true" android:label="FLUX بحث">

@@ -38,6 +38,9 @@ final class OrbitView extends View {
     private float lastAngle, downX, downY;
     private int leader = 0;
     private Shader back, glow;
+    private boolean running;
+    private final Shader pearl = new RadialGradient(-9, -12, 44, new int[]{0xFFFFFFFF, 0xFF9FE8FF, 0xFF3D7BFF},
+            new float[]{0f, 0.28f, 1f}, Shader.TileMode.CLAMP);
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -57,23 +60,31 @@ final class OrbitView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        Tilt.start(getContext());
-        removeCallbacks(tick);
-        post(tick);
+        run(getWindowVisibility() == VISIBLE);
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        Tilt.stop();
-        removeCallbacks(tick);
+        run(false);
         super.onDetachedFromWindow();
     }
 
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        removeCallbacks(tick);
-        if (visibility == View.VISIBLE) post(tick);
+        run(visibility == View.VISIBLE && isAttachedToWindow());
+    }
+
+    private void run(boolean on) {
+        if (on == running) return;
+        running = on;
+        if (on) {
+            Tilt.start(getContext());
+            post(tick);
+        } else {
+            removeCallbacks(tick);
+            Tilt.stop();
+        }
     }
 
     @Override
@@ -242,10 +253,13 @@ final class OrbitView extends View {
 
     private void creature(Canvas c, float x, float y, float k) {
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(x - 9 * k, y - 12 * k, 44 * k, new int[]{0xFFFFFFFF, 0xFF9FE8FF, 0xFF3D7BFF},
-                new float[]{0f, 0.28f, 1f}, Shader.TileMode.CLAMP));
-        c.drawCircle(x, y, 28 * k, p);
+        c.save();
+        c.translate(x, y);
+        c.scale(k, k);
+        p.setShader(pearl);
+        c.drawCircle(0, 0, 28, p);
         p.setShader(null);
+        c.restore();
         p.setColor(0xFF2A2350);
         c.drawCircle(x - 9 * k, y - 1 * k, 3.6f * k, p);
         c.drawCircle(x + 9 * k, y - 1 * k, 3.6f * k, p);

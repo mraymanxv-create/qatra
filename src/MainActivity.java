@@ -20,13 +20,16 @@ public class MainActivity extends Activity {
     private DevButton dev;
     private FrameLayout rootView;
     private boolean resumed = false;
+    private static final long EVERY = 30 * 60000L;
+    private long checkedAt;
 
     private final Runnable poll = new Runnable() {
         @Override
         public void run() {
             if (!resumed) return;
+            checkedAt = android.os.SystemClock.elapsedRealtime();
             Updater.check(MainActivity.this);
-            upd.postDelayed(this, 60000);
+            upd.postDelayed(this, EVERY);
         }
     };
 
@@ -169,7 +172,10 @@ public class MainActivity extends Activity {
         upd.sync();
         Dev.sendName(this);
         upd.removeCallbacks(poll);
-        poll.run();
+        // فحص عند فتح التطبيق، وليس عند كل رجوع سريع من صفحة داخلية
+        long since = android.os.SystemClock.elapsedRealtime() - checkedAt;
+        if (checkedAt == 0 || since >= 60000L) poll.run();
+        else upd.postDelayed(poll, EVERY - since);
     }
 
     @Override

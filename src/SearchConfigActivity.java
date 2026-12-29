@@ -8,7 +8,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -16,9 +15,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.TextView;
 
 // إعدادات ويدجت البحث (خاصة به وحده): رموز ، تطبيقات ، لون ، شكل ، زجاج
 public class SearchConfigActivity extends Activity {
@@ -50,20 +47,20 @@ public class SearchConfigActivity extends Activity {
             r.putExtra("appWidgetId", wid);
             setResult(RESULT_OK, r);
         }
-        box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        box.setPadding(dp(18), dp(36), dp(18), dp(28));
+        LinearLayout page = Design.page(this, "ويدجت البحث", "الرموز والتطبيقات والشكل");
 
+        LinearLayout show = Design.card(this, page, 20);
         prev = new ImageView(this);
         prev.setAdjustViewBounds(true);
-        box.addView(prev, new LinearLayout.LayoutParams(-1, -2));
+        show.addView(prev, new LinearLayout.LayoutParams(-1, -2));
 
         // الرمز الأيسر والأيمن (ننتبه: الصف بالاتجاه LTR ليطابق الويدجت)
+        section(page, "الرموز (اليسار ثم اليمين)");
         glyphRow("s_gl", 1);
         glyphRow("s_gr", 3);
 
         // التطبيق الذي تفتحه كل جهة
+        section(page, "التطبيقان");
         LinearLayout apps = new LinearLayout(this);
         apps.setOrientation(LinearLayout.HORIZONTAL);
         apps.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -73,38 +70,24 @@ public class SearchConfigActivity extends Activity {
         apps.addView(leftApp, tileLp(64));
         apps.addView(new View(this), new LinearLayout.LayoutParams(dp(60), 1));
         apps.addView(rightApp, tileLp(64));
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
-        al.topMargin = dp(20);
-        box.addView(apps, al);
+        box.addView(apps, topLp(6));
         paintApp(leftApp, "s_la", SearchArt.GEMINI);
         paintApp(rightApp, "s_ra", SearchArt.GOOGLE);
 
-        // لون الرمز
-        LinearLayout colors = new LinearLayout(this);
-        colors.setOrientation(LinearLayout.HORIZONTAL);
-        colors.setGravity(Gravity.CENTER);
-        colors.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        chips(colors, "s_col", SearchArt.GCOL);
-        box.addView(colors, topLp(20));
+        section(page, "لون الرمز");
+        chips("s_col", SearchArt.GCOL);
+        section(page, "لون الزجاج");
+        chips("s_tint", ClockArt.TINTS);
 
-        // لون الزجاج
-        LinearLayout tints = new LinearLayout(this);
-        tints.setOrientation(LinearLayout.HORIZONTAL);
-        tints.setGravity(Gravity.CENTER);
-        tints.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        chips(tints, "s_tint", ClockArt.TINTS);
-        box.addView(tints, topLp(14));
-
-        // شكل الكبسولة
+        section(page, "الشكل وكثافة الزجاج");
         LinearLayout shapes = new LinearLayout(this);
         shapes.setOrientation(LinearLayout.HORIZONTAL);
         shapes.setGravity(Gravity.CENTER);
         shapes.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         shapeTile(shapes, 0);
         shapeTile(shapes, 1);
-        box.addView(shapes, topLp(16));
+        box.addView(shapes, topLp(6));
 
-        // كثافة الزجاج
         SeekBar bar = new SeekBar(this);
         bar.setMax(80);
         bar.setProgress(sp.getInt("s_op", 55) - 10);
@@ -123,37 +106,23 @@ public class SearchConfigActivity extends Activity {
                 refresh(true);
             }
         });
-        box.addView(bar, topLp(18));
+        box.addView(bar, topLp(14));
 
-        TextView done = new TextView(this);
-        done.setText("✓");
-        done.setTextSize(26);
-        done.setTextColor(Color.WHITE);
-        done.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(0x558A5BFF);
-        g.setStroke(dp(1), 0x99FFFFFF);
-        g.setCornerRadius(dp(24));
-        done.setBackground(g);
-        done.setPadding(dp(16), dp(12), dp(16), dp(12));
-        box.addView(done, topLp(24));
-        done.setOnClickListener(new View.OnClickListener() {
+        page.addView(Design.pill(this, "تم", new Runnable() {
             @Override
-            public void onClick(View v) {
+            public void run() {
                 SearchWidget.updateAll(SearchConfigActivity.this);
                 finish();
             }
-        });
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setFitsSystemWindows(true);
-        scroll.addView(box);
-        FrameLayout root = new FrameLayout(this);
-        root.addView(new LiquidBg(this, new int[]{0xFF2A1B6A, 0xFF120E33, 0xFF06050F}));
-        root.addView(scroll);
-        setContentView(root);
+        }), Ui.lp(this, 20));
+        Design.show(this, page);
         refresh(false);
+    }
+
+    // بطاقة جديدة بعنوان؛ العناصر التالية تُضاف داخلها
+    private void section(LinearLayout page, String title) {
+        box = Design.card(this, page, 14);
+        box.addView(Ui.text(this, title, 15, Color.WHITE, true));
     }
 
     private LinearLayout.LayoutParams topLp(int top) {
@@ -200,7 +169,9 @@ public class SearchConfigActivity extends Activity {
             t.setPadding(dp(4), dp(4), dp(4), dp(4));
             tiles[i] = t;
             frame(t, i == cur);
-            row.addView(t, tileLp(50));
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            tl.setMargins(dp(2), 0, dp(2), 0);
+            row.addView(t, tl);
             t.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -210,7 +181,7 @@ public class SearchConfigActivity extends Activity {
                 }
             });
         }
-        box.addView(row, topLp(key.equals("s_gl") ? 20 : 10));
+        box.addView(row, topLp(8));
     }
 
     private ImageView appTile(final int side) {
@@ -249,15 +220,18 @@ public class SearchConfigActivity extends Activity {
         SearchWidget.updateAll(this);
     }
 
-    private void chips(final LinearLayout row, final String key, final int[] colors) {
-        final TextView[] all = new TextView[colors.length];
+    private void chips(final String key, final int[] colors) {
+        LinearLayout row = new LinearLayout(this);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        final View[] all = new View[colors.length];
         int cur = sp.getInt(key, 0);
         for (int i = 0; i < colors.length; i++) {
             final int idx = i;
-            TextView c = new TextView(this);
-            all[i] = c;
-            row.addView(c, tileLp(44));
-            c.setOnClickListener(new View.OnClickListener() {
+            FrameLayout cell = new FrameLayout(this);
+            all[i] = new View(this);
+            cell.addView(all[i], new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
+            row.addView(cell, new LinearLayout.LayoutParams(0, dp(48), 1f));
+            cell.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     sp.edit().putInt(key, idx).apply();
@@ -267,9 +241,10 @@ public class SearchConfigActivity extends Activity {
             });
         }
         for (int j = 0; j < all.length; j++) dot(all[j], colors[j], j == cur);
+        box.addView(row, topLp(6));
     }
 
-    private void dot(TextView t, int color, boolean on) {
+    private void dot(View t, int color, boolean on) {
         GradientDrawable o = new GradientDrawable();
         o.setShape(GradientDrawable.OVAL);
         o.setColor(color);

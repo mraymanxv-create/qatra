@@ -9,9 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -23,71 +21,67 @@ import java.util.List;
 public class CornerActivity extends Activity {
     private SharedPreferences prefs;
     private final ArrayList<String> names = new ArrayList<>(), pkgs = new ArrayList<>();
-    private Button first, second, side;
+    private TextView first, second;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("qatra", MODE_PRIVATE);
         load();
-        float d = getResources().getDisplayMetrics().density;
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        box.setPadding((int) (22 * d), (int) (48 * d), (int) (22 * d), (int) (32 * d));
-        TextView title = new TextView(this);
-        title.setText("زر الاختصارات");
-        title.setTextSize(30);
-        box.addView(title);
-        first = add(box, new Runnable() {
+        LinearLayout box = Design.page(this, "زر الاختصارات", "الجهة والتطبيقات");
+
+        LinearLayout k = Design.card(this, box, 20);
+        final Design.Toggle left = new Design.Toggle(this);
+        left.set(prefs.getBoolean("corner_left", false));
+        row(k, "الزر على اليسار", "أطفئه ليكون على اليمين", left, new Runnable() {
             @Override
             public void run() {
-                pick("pair_a");
+                boolean on = !prefs.getBoolean("corner_left", false);
+                prefs.edit().putBoolean("corner_left", on).apply();
+                left.set(on);
+                apply();
             }
         });
-        second = add(box, new Runnable() {
-            @Override
-            public void run() {
-                pick("pair_b");
-            }
-        });
-        Button hide = add(box, new Runnable() {
+
+        if (Profile.samsung()) {
+            LinearLayout pair = Design.card(this, box, 14);
+            first = row(pair, "ثنائي، التطبيق الأول", " ", Design.chevron(this), new Runnable() {
+                @Override
+                public void run() {
+                    pick("pair_a");
+                }
+            });
+            second = row(pair, "ثنائي، التطبيق الثاني", " ", Design.chevron(this), new Runnable() {
+                @Override
+                public void run() {
+                    pick("pair_b");
+                }
+            });
+        }
+
+        LinearLayout hide = Design.card(this, box, 14);
+        row(hide, "تطبيقات يختفي فيها الزر", "ألعاب إضافية", Design.chevron(this), new Runnable() {
             @Override
             public void run() {
                 hidden();
             }
         });
-        hide.setText("تطبيقات يختفي فيها الزر (ألعاب إضافية)");
-        side = add(box, new Runnable() {
-            @Override
-            public void run() {
-                prefs.edit().putBoolean("corner_left", !prefs.getBoolean("corner_left", false)).apply();
-                labels();
-                apply();
-            }
-        });
-        if (!Profile.samsung()) {
-            first.setVisibility(View.GONE);
-            second.setVisibility(View.GONE);
-        }
         labels();
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFitsSystemWindows(true);
-        scroll.addView(box);
-        setContentView(scroll);
+        Design.show(this, box);
     }
 
-    private Button add(LinearLayout box, final Runnable action) {
-        Button b = new Button(this);
-        b.setAllCaps(false);
-        b.setOnClickListener(new View.OnClickListener() {
+    // صف قابل للضغط، ويعيد سطر الشرح لتحديثه
+    private TextView row(LinearLayout card, String title, String sub, View end, final Runnable action) {
+        LinearLayout r = Design.row(this, -1, 0, title, sub, end);
+        card.addView(r);
+        r.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                Design.tap(v);
                 action.run();
             }
         });
-        box.addView(b);
-        return b;
+        return (TextView) ((LinearLayout) r.getChildAt(0)).getChildAt(1);
     }
 
     private void apply() {
@@ -118,9 +112,9 @@ public class CornerActivity extends Activity {
     }
 
     private void labels() {
-        first.setText("ثنائي، التطبيق الأول: " + nameOf("pair_a"));
-        second.setText("ثنائي، التطبيق الثاني: " + nameOf("pair_b"));
-        side.setText("جهة الزر: " + (prefs.getBoolean("corner_left", false) ? "اليسار" : "اليمين"));
+        if (first == null) return;
+        first.setText(nameOf("pair_a"));
+        second.setText(nameOf("pair_b"));
     }
 
     private void pick(final String key) {

@@ -51,7 +51,6 @@ final class ClockArt {
         }
         if (pos.isEmpty() || n <= 0) return s;
         StringBuilder out = new StringBuilder();
-        int k = 0;
         for (int j = 0; j < len; j++) {
             out.append(s.charAt(j));
             for (int q = 0; q < pos.size(); q++) {

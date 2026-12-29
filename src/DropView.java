@@ -38,6 +38,8 @@ final class DropView extends View {
     private final TextPaint bold = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint body = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF card = new RectF();
+    private final RectF shaded = new RectF();
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Note note;
     private StaticLayout appLine, titleLine, textLines;
     private float progress = 0;
@@ -261,8 +263,15 @@ final class DropView extends View {
         }
 
         // زجاج داكن
-        fill.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
-                new int[]{0xF2525070, 0xF22A2440, 0xF24A3348}, null, Shader.TileMode.CLAMP));
+        // لا نبني التدرجات من جديد إلا إذا تغيّرت أبعاد البطاقة
+        if (!card.equals(shaded)) {
+            shaded.set(card);
+            fill.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
+                    new int[]{0xF2525070, 0xF22A2440, 0xF24A3348}, null, Shader.TileMode.CLAMP));
+            rim.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
+                    new int[]{0xCCE9E4FF, 0x33FFFFFF, 0x33FFFFFF, 0xAAFFC9A8},
+                    new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+        }
         fill.setShadowLayer(14 * d, 0, 6 * d, 0x66000000);
         c.drawPath(shape, fill);
         // توهج سائل داخل الزجاج يتحرك مع الميلان
@@ -272,13 +281,9 @@ final class DropView extends View {
         c.restoreToCount(gl);
 
         // حافة لامعة
-        rim.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
-                new int[]{0xCCE9E4FF, 0x33FFFFFF, 0x33FFFFFF, 0xAAFFC9A8},
-                new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP));
         c.drawPath(shape, rim);
 
         // حلقة حول الكاميرا
-        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeWidth(2 * d);
         ring.setColor(Color.argb((int) (150 * bud), 255, 255, 255));

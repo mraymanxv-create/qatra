@@ -66,6 +66,8 @@ public class ClockWidget extends AppWidgetProvider {
         ticker = new BroadcastReceiver() {
             @Override
             public void onReceive(Context ctx, Intent i) {
+                // والشاشة مطفأة لا أحد يرى الويدجت: نحدّثه عند إضاءتها
+                if (!app.getSystemService(android.os.PowerManager.class).isInteractive()) return;
                 updateAll(app);
             }
         };
@@ -74,6 +76,7 @@ public class ClockWidget extends AppWidgetProvider {
         f.addAction(Intent.ACTION_TIME_CHANGED);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         f.addAction(Intent.ACTION_DATE_CHANGED);
+        f.addAction(Intent.ACTION_SCREEN_ON);
         app.registerReceiver(ticker, f);
         Glass.watch(app);
     }

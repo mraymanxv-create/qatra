@@ -242,6 +242,7 @@ final class PanelRing {
         private final float[] head = new float[2];
         private final int[] at = new int[2];
         private final long born = SystemClock.uptimeMillis();
+        private boolean dark;
 
         Lights(Context c) {
             super(c);
@@ -296,7 +297,19 @@ final class PanelRing {
                 c.drawCircle(0, 0, 9 * d, glow);
                 c.restore();
             }
-            postInvalidateOnAnimation();
+            if (isAttachedToWindow() && !dark) postInvalidateOnAnimation();
+        }
+
+        @Override
+        public void onScreenStateChanged(int state) {
+            super.onScreenStateChanged(state);
+            dark = state == SCREEN_STATE_OFF;
+            if (dark) main.post(new Runnable() {
+                @Override
+                public void run() {
+                    PanelRing.this.stop();
+                }
+            });
         }
     }
 }
