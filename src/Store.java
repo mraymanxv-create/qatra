@@ -17,6 +17,17 @@ final class Store {
         return c.getSharedPreferences("qatra", Context.MODE_PRIVATE);
     }
 
+    // «هدوء مؤقت»: 0 = يعمل ، Long.MAX_VALUE = متوقف حتى يُعاد يدوياً ، غير ذلك = وقت الانتهاء
+    static final String PAUSE = "flux_paused_until";
+
+    static boolean paused(Context c) {
+        long until = sp(c).getLong(PAUSE, 0);
+        if (until == 0) return false;
+        if (System.currentTimeMillis() < until) return true;
+        sp(c).edit().putLong(PAUSE, 0).apply();
+        return false;
+    }
+
     static JSONArray arr(Context c, String k) {
         try {
             return new JSONArray(sp(c).getString(k, "[]"));

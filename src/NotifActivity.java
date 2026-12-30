@@ -113,7 +113,8 @@ public class NotifActivity extends Activity {
             pop.addView(Design.pill(this, "إيقاف المنبثقات", new Runnable() {
                 @Override
                 public void run() {
-                    if (ready()) PopupCloser.start(DropService.instance);
+                    if (DropService.instance == null) startActivity(new Intent(NotifActivity.this, GuideActivity.class));
+                    else PopupCloser.start(DropService.instance);
                 }
             }), Ui.lp(this, 8));
         } else {
@@ -121,20 +122,6 @@ public class NotifActivity extends Activity {
         }
         String result = Store.sp(this).getString("popup_result", "");
         if (!result.isEmpty()) pop.addView(Ui.text(this, result, 13, 0xCCFFFFFF, false), Ui.lp(this, 10));
-        final String debug = Store.sp(this).getString("popup_debug", "");
-        if (!debug.isEmpty()) {
-            pop.addView(Design.pill(this, "نسخ التقرير للمطور", new Runnable() {
-                @Override
-                public void run() {
-                    getSystemService(android.content.ClipboardManager.class)
-                            .setPrimaryClip(android.content.ClipData.newPlainText("FLUX", debug));
-                    Toast.makeText(NotifActivity.this, "نُسخ، الصقه في المحادثة", Toast.LENGTH_SHORT).show();
-                }
-            }), Ui.lp(this, 8));
-        }
-        if (!DropService.lastError.isEmpty()) {
-            box.addView(Ui.text(this, DropService.lastError, 12, 0x77FFFFFF, false), Ui.lp(this, 16));
-        }
         Design.show(this, box);
     }
 
@@ -176,6 +163,7 @@ public class NotifActivity extends Activity {
     }
 
     private boolean ready() {
+        if (PauseRow.blocks(this)) return false;
         if (DropService.instance != null) return true;
         startActivity(new Intent(this, GuideActivity.class));
         return false;

@@ -142,6 +142,17 @@ public class MainActivity extends Activity {
     }
 
     // الرمز السري: إذا صحّ يفتح محادثة البوت
+    private void devMenu() {
+        new AlertDialog.Builder(this).setItems(new String[]{"محادثة البوت", "أدوات التشخيص"},
+                new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int i) {
+                        if (i == 0) Dev.openChat(MainActivity.this);
+                        else startActivity(new Intent(MainActivity.this, DevActivity.class));
+                    }
+                }).show();
+    }
+
     private void askCode() {
         final EditText e = new EditText(this);
         e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
@@ -151,7 +162,7 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(android.content.DialogInterface di, int w) {
                         if (e.getText().toString().trim().equals(Dev.CODE)) {
-                            Dev.openChat(MainActivity.this);
+                            devMenu();
                         } else {
                             Toast.makeText(MainActivity.this, "رمز خاطئ", Toast.LENGTH_SHORT).show();
                         }

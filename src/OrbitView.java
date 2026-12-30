@@ -2,7 +2,6 @@ package com.qatra.app;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -183,22 +182,19 @@ final class OrbitView extends View {
     private void drawItem(Canvas c, int i, float x, float y, float r, float near) {
         float k = r / 46f;
         p.setPathEffect(null);
-        if (false) {
-        } else {
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0x2EFFFFFF);
-            c.drawCircle(x, y, r, p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth((near > 0.92f ? 3.5f : 1.5f) * d);
-            p.setColor(near > 0.92f ? 0xFF9B7BFF : (i == 0 ? 0xAAB28CFF : 0x55FFFFFF));
-            c.drawCircle(x, y, r, p);
-            p.setStyle(Paint.Style.FILL);
-            if (i == 0) notif(c, x, y, k);
-            else if (i == 1) effects(c, x, y, k);
-            else if (i == 2) widgets(c, x, y, k);
-            else if (i == 3) creature(c, x, y, k);
-            else motion(c, x, y, k);
-        }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x2EFFFFFF);
+        c.drawCircle(x, y, r, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth((near > 0.92f ? 3.5f : 1.5f) * d);
+        p.setColor(near > 0.92f ? 0xFF9B7BFF : (i == 0 ? 0xAAB28CFF : 0x55FFFFFF));
+        c.drawCircle(x, y, r, p);
+        p.setStyle(Paint.Style.FILL);
+        if (i == 0) notif(c, x, y, k);
+        else if (i == 1) effects(c, x, y, k);
+        else if (i == 2) widgets(c, x, y, k);
+        else if (i == 3) creature(c, x, y, k);
+        else motion(c, x, y, k);
         int alpha = (int) (255 * (0.55f + 0.45f * near));
         text(c, NAMES[i], x, y + r + 22 * d, 15, (alpha << 24) | 0x00FFFFFF, near > 0.92f);
     }
@@ -286,19 +282,6 @@ final class OrbitView extends View {
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFFFFFFF);
         c.drawCircle(x, y, 4 * k, p);
-    }
-
-    private void gear(Canvas c, float x, float y, float k) {
-        p.setStyle(Paint.Style.STROKE);
-        p.setColor(0xFFFFD27A);
-        p.setStrokeWidth(13 * k);
-        p.setPathEffect(new DashPathEffect(new float[]{9.1f * k, 8.9f * k}, 0));
-        c.drawCircle(x, y, 22 * k, p);
-        p.setPathEffect(null);
-        p.setStrokeWidth(9 * k);
-        c.drawCircle(x, y, 17 * k, p);
-        p.setStyle(Paint.Style.FILL);
-        c.drawCircle(x, y, 6 * k, p);
     }
 
     private int hit(float x, float y) {

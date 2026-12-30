@@ -102,7 +102,7 @@ final class PanelRing {
         }
         if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return;
         if (!system && type != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return;
-        if (scanning || !Store.sp(s).getBoolean("fx_ring", true)) return;
+        if (scanning || Store.paused(s) || !Store.sp(s).getBoolean("fx_ring", true)) return;
         scanning = true;
         empty = 0;
         schedule(50);
@@ -116,7 +116,7 @@ final class PanelRing {
     }
 
     private boolean look() {
-        if (!Store.sp(s).getBoolean("fx_ring", true)
+        if (Store.paused(s) || !Store.sp(s).getBoolean("fx_ring", true)
                 || !s.getSystemService(PowerManager.class).isInteractive()
                 || s.getSystemService(KeyguardManager.class).isKeyguardLocked()) return false;
         Rect screen = s.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();

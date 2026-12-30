@@ -28,6 +28,7 @@ public class StandbySettings extends Activity {
         k.addView(Design.pill(this, "تجربة الآن", new Runnable() {
             @Override
             public void run() {
+                if (PauseRow.blocks(StandbySettings.this)) return;
                 if (DropService.instance != null) DropService.instance.showStandby(true);
                 else startActivity(new Intent(StandbySettings.this, GuideActivity.class));
             }

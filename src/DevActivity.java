@@ -88,7 +88,17 @@ public class DevActivity extends Activity {
         cardLp.gravity = Gravity.CENTER;
         cardLp.leftMargin = dp(28);
         cardLp.rightMargin = dp(28);
-        root.addView(card, cardLp);
+        tools(card);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        FrameLayout holder = new FrameLayout(this);
+        holder.addView(card, cardLp);
+        scroll.addView(holder);
+        FrameLayout.LayoutParams scrollLp = new FrameLayout.LayoutParams(-1, -1);
+        scrollLp.topMargin = dp(84);
+        scrollLp.bottomMargin = dp(32);
+        root.addView(scroll, scrollLp);
 
         final CloseBtn closeBtn = new CloseBtn(this);
         FrameLayout.LayoutParams closeLp = new FrameLayout.LayoutParams(dp(44), dp(44));
@@ -118,6 +128,65 @@ public class DevActivity extends Activity {
         });
 
         setContentView(root);
+    }
+
+    private TextView info;
+    private String tilt = "";
+
+    // أدوات التشخيص: لا يصل إليها إلا من يعرف رمز المطور
+    private void tools(LinearLayout card) {
+        info = Ui.text(this, "", 12, 0xCCFFFFFF, false);
+        info.setTextIsSelectable(true);
+        card.addView(info, Ui.lp(this, 18));
+        show();
+        card.addView(Design.pill(this, "قراءة مستشعر الميلان", new Runnable() {
+            @Override
+            public void run() {
+                readTilt();
+            }
+        }), Ui.lp(this, 10));
+        card.addView(Design.pill(this, "نسخ تقرير اللوحة", new Runnable() {
+            @Override
+            public void run() {
+                copy(Store.sp(DevActivity.this).getString("ring_debug", ""), "اسحب اللوحة السريعة كاملة أولاً");
+            }
+        }), Ui.lp(this, 8));
+        card.addView(Design.pill(this, "نسخ تقرير المنبثقات", new Runnable() {
+            @Override
+            public void run() {
+                copy(Store.sp(DevActivity.this).getString("popup_debug", ""), "لا يوجد تقرير منبثقات");
+            }
+        }), Ui.lp(this, 8));
+    }
+
+    private void show() {
+        String error = DropService.lastError.isEmpty() ? "لا يوجد" : DropService.lastError;
+        String skip = Motion.lastSkip.isEmpty() ? "لا يوجد" : Motion.lastSkip;
+        info.setText("آخر خطأ: " + error + "\nآخر حركة لم تُشغَّل: " + skip + tilt);
+    }
+
+    private void readTilt() {
+        Tilt.start(this);
+        info.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                for (int i = 0; i < 40; i++) Tilt.smooth();
+                tilt = "\nالميلان: " + Tilt.kind + " · قراءات: " + Tilt.events
+                        + " · x=" + Math.round(Tilt.x * 100) + " y=" + Math.round(Tilt.y * 100);
+                Tilt.stop();
+                show();
+            }
+        }, 700);
+    }
+
+    private void copy(String text, String empty) {
+        if (text.isEmpty()) {
+            android.widget.Toast.makeText(this, empty, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        getSystemService(android.content.ClipboardManager.class)
+                .setPrimaryClip(android.content.ClipData.newPlainText("FLUX", text));
+        android.widget.Toast.makeText(this, "نُسخ", android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private int dp(float v) {

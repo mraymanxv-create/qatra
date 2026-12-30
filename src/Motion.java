@@ -191,7 +191,7 @@ final class Motion {
 
     void onEvent(AccessibilityEvent e) {
         try {
-            if (!prefs().getBoolean("fx_motion", true) || e.getPackageName() == null) return;
+            if (Store.paused(s) || !prefs().getBoolean("fx_motion", true) || e.getPackageName() == null) return;
             String pkg = e.getPackageName().toString();
             int type = e.getEventType();
             if (type == AccessibilityEvent.TYPE_VIEW_CLICKED) {
@@ -470,6 +470,16 @@ final class Motion {
         } catch (Throwable t) {
             DropService.lastError = "الحركات: " + t;
         }
+    }
+
+    // هدوء مؤقت: نوقف كل ما ينتظر وننسى التطبيق السابق
+    void reset() {
+        main.removeCallbacks(rescan);
+        main.removeCallbacks(closing);
+        main.removeCallbacks(unwatch);
+        unwatch.run();
+        remove();
+        current = "";
     }
 
     void remove() {

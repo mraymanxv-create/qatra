@@ -63,6 +63,7 @@ public class DropService extends AccessibilityService {
                 main.postDelayed(new Runnable() {
                     @Override
                     public void run() {
+                        if (quiet) applyPause();
                         showCharge();
                         // حركة الشحن أولاً ثم وضع المكتب
                         main.removeCallbacks(standbyRun);
@@ -73,9 +74,13 @@ public class DropService extends AccessibilityService {
                 main.postDelayed(new Runnable() {
                     @Override
                     public void run() {
+                        if (quiet) applyPause();
                         showUnlock(false);
                     }
                 }, 250);
+            } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                // المؤقت لا يتقدم والهاتف نائم ، فنتأكد من انتهاء الهدوء عند إضاءة الشاشة
+                if (quiet) applyPause();
             } else {
                 main.removeCallbacks(standbyRun);
                 removeCharge();
@@ -99,16 +104,62 @@ public class DropService extends AccessibilityService {
             IntentFilter filter = new IntentFilter(Intent.ACTION_POWER_CONNECTED);
             filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
             filter.addAction(Intent.ACTION_USER_PRESENT);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
             registerReceiver(power, filter);
             listening = true;
             NowBar.start(this);
         }
+        applyPause();
+    }
+
+    // ===== هدوء مؤقت =====
+    private boolean quiet;
+    private final Runnable pauseCheck = new Runnable() {
+        @Override
+        public void run() {
+            applyPause();
+        }
+    };
+
+    // يطابق ما على الشاشة مع حالة الهدوء ، دون لمس أي إعداد
+    void applyPause() {
+        main.removeCallbacks(pauseCheck);
+        if (Store.paused(this)) {
+            quiet = true;
+            hideEffects();
+            long until = prefs().getLong(Store.PAUSE, 0);
+            if (until != Long.MAX_VALUE) {
+                main.postDelayed(pauseCheck, Math.max(500, until - System.currentTimeMillis()));
+            }
+        } else if (quiet) {
+            quiet = false;
+            if (dock != null) dock.changed();
+            camSync();
+        }
+    }
+
+    private void hideEffects() {
+        main.removeCallbacks(standbyRun);
+        main.removeCallbacks(camSyncRun);
+        removeStandby();
+        remove();
+        removeCharge();
+        removeUnlock();
+        removeEdge();
+        removePanel();
+        removeCamCatcher();
+        removeCamFx();
+        removeDockBar();
+        if (ring != null) ring.stop();
+        if (motion != null) motion.reset();
+        if (dock != null) dock.remove();
     }
 
     @Override
     public void onDestroy() {
         if (ring != null) ring.stop();
         if (PopupCloser.running != null) PopupCloser.running.finish("توقف");
+        main.removeCallbacks(pauseCheck);
         main.removeCallbacks(standbyRun);
         removeStandby();
         remove();
@@ -134,6 +185,10 @@ public class DropService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (standby != null) return; // لا نضيف نوافذ فوق وضع المكتب
+        if (quiet) {
+            if (!Store.paused(this)) applyPause();
+            return;
+        }
         // تغيّر المحتوى تطلبه الهالة وحدها ، ولا يمر على بقية الميزات
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             if (ring != null) ring.onEvent(event);
@@ -163,6 +218,8 @@ public class DropService extends AccessibilityService {
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
+        // أثناء الهدوء تبقى أزرار الصوت للنظام
+        if (Store.paused(this)) return false;
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
             try {
                 if (prefs().getInt("vp_mode", 0) != 2 && ownPanelPossible()) {
@@ -291,6 +348,7 @@ public class DropService extends AccessibilityService {
     }
 
     void showPanel(float level) {
+        if (Store.paused(this)) return;
         try {
             if (panel == null) {
                 float d = getResources().getDisplayMetrics().density;
@@ -356,7 +414,7 @@ public class DropService extends AccessibilityService {
     }
 
     private void showNow(Note note) {
-        if (standby != null) return;
+        if (standby != null || Store.paused(this)) return;
         KeyguardManager keys = getSystemService(KeyguardManager.class);
         if (keys != null && keys.isKeyguardLocked()) return; // لا نكشف الرسائل على شاشة القفل
         WindowManager wm = getSystemService(WindowManager.class);
@@ -376,6 +434,7 @@ public class DropService extends AccessibilityService {
     }
 
     String showCharge() {
+        if (Store.paused(this)) return "FLUX في هدوء مؤقت";
         try {
             WindowManager wm = getSystemService(WindowManager.class);
             if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return "الهاتف ليس بالوضع العمودي";
@@ -402,13 +461,13 @@ public class DropService extends AccessibilityService {
     }
 
     void previewMotion(boolean open) {
-        if (motion != null) motion.preview(open);
+        if (motion != null && !Store.paused(this)) motion.preview(open);
     }
 
     // ===== وضع المكتب الزجاجي =====
     void showStandby(boolean test) {
         try {
-            if (standby != null) return;
+            if (standby != null || Store.paused(this)) return;
             if (!test) {
                 // موصول بالشاحن ولو أوقف الهاتف الشحن لحماية البطارية
                 Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -484,7 +543,7 @@ public class DropService extends AccessibilityService {
     // دوامة الفتح
     void showUnlock(boolean force) {
         try {
-            if (!force && !prefs().getBoolean("fx_unlock", true)) return;
+            if (Store.paused(this) || (!force && !prefs().getBoolean("fx_unlock", true))) return;
             WindowManager wm = getSystemService(WindowManager.class);
             if (wm.getDefaultDisplay().getRotation() != Surface.ROTATION_0) return;
             removeUnlock();
@@ -511,7 +570,7 @@ public class DropService extends AccessibilityService {
     // نافذة صغيرة شفافة فوق الكاميرا تلتقط اللمسة، وتختفي في الألعاب والقفل والوضع الأفقي
     void camSync() {
         try {
-            boolean want = standby == null && prefs().getBoolean("fx_cam", true);
+            boolean want = standby == null && !Store.paused(this) && prefs().getBoolean("fx_cam", true);
             KeyguardManager keys = getSystemService(KeyguardManager.class);
             WindowManager wm = getSystemService(WindowManager.class);
             if (want && keys != null && keys.isKeyguardLocked()) want = false;
@@ -565,6 +624,7 @@ public class DropService extends AccessibilityService {
 
     void showCamTap() {
         try {
+            if (Store.paused(this)) return;
             long now = android.os.SystemClock.uptimeMillis();
             if (now - camLast < 350) return;
             camLast = now;
@@ -602,6 +662,7 @@ public class DropService extends AccessibilityService {
 
     void showDockBar() {
         try {
+            if (Store.paused(this)) return;
             if (dockBar != null) {
                 dockBar.close();
                 return;
@@ -715,6 +776,7 @@ public class DropService extends AccessibilityService {
     // تأثير الصوت على حافة الأزرار
     void showVolume(boolean up, float level) {
         try {
+            if (Store.paused(this)) return;
             SharedPreferences s = prefs();
             boolean ripples = s.getBoolean("fx_ripple", true), dots = s.getBoolean("fx_dots", true);
             if (!ripples && !dots) return;

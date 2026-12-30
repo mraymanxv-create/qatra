@@ -22,24 +22,12 @@ import java.util.List;
 // صفحة الحركات: معاينة حية للجاذبية الهادئة
 public class MotionActivity extends Activity {
     private SharedPreferences prefs;
-    private TextView diag;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("qatra", MODE_PRIVATE);
         build();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        showSkip();
-    }
-
-    private void showSkip() {
-        if (diag == null) return;
-        diag.setText(Motion.lastSkip.isEmpty() ? "" : "للتشخيص، آخر حركة لم تُشغَّل:\n" + Motion.lastSkip);
     }
 
     private void build() {
@@ -66,6 +54,7 @@ public class MotionActivity extends Activity {
             row.addView(Ui.button(this, open ? "جرّب الفتح" : "جرّب الإغلاق", false, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    if (PauseRow.blocks(MotionActivity.this)) return;
                     DropService sv = DropService.instance;
                     if (sv == null) Toast.makeText(MotionActivity.this, "فعّل خدمة FLUX من إعدادات إمكانية الوصول", Toast.LENGTH_LONG).show();
                     else sv.previewMotion(open);
@@ -80,9 +69,6 @@ public class MotionActivity extends Activity {
                 prefs.edit().putInt("mo_speed", i).apply();
             }
         }), Ui.lp(this, 10));
-        diag = Ui.text(this, "", 12, 0x99FFFFFF, false);
-        box.addView(diag, Ui.lp(this, 20));
-        showSkip();
         setContentView(Ui.page(this, box));
     }
 

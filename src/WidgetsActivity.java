@@ -84,47 +84,25 @@ public class WidgetsActivity extends Activity {
 
         LinearLayout clock = Design.card(this, box, 14);
         prev = preview(clock, ClockArt.render(this, 720, 340), WidgetConfigActivity.class);
-        clock.addView(Design.pills(this, Design.pill(this, "أضف الساعة", new Runnable() {
+        clock.addView(Design.pill(this, "أضف الساعة", new Runnable() {
             @Override
             public void run() {
                 pin(ClockWidget.class);
             }
-        }), Design.pill(this, "إعدادات الساعة", new Runnable() {
-            @Override
-            public void run() {
-                open(WidgetConfigActivity.class);
-            }
-        })), Ui.lp(this, 10));
+        }), Ui.lp(this, 10));
 
         LinearLayout search = Design.card(this, box, 14);
         prev2 = preview(search, SearchArt.render(this, 720, 130), SearchConfigActivity.class);
-        search.addView(Design.pills(this, Design.pill(this, "أضف البحث", new Runnable() {
+        search.addView(Design.pill(this, "أضف البحث", new Runnable() {
             @Override
             public void run() {
                 pin(SearchWidget.class);
             }
-        }), Design.pill(this, "إعدادات البحث", new Runnable() {
-            @Override
-            public void run() {
-                open(SearchConfigActivity.class);
-            }
-        })), Ui.lp(this, 10));
+        }), Ui.lp(this, 10));
 
         LinearLayout info = Design.card(this, box, 14);
-        final TextView diag = Ui.text(this, "", 13, 0xBBFFFFFF, false);
-        info.addView(diag);
-        diag.post(new Runnable() {
-            @Override
-            public void run() {
-                if (diag.getWindowVisibility() == View.VISIBLE) {
-                    diag.setText("مستشعر الميلان: " + Tilt.kind + "  •  قراءات: " + Tilt.events
-                            + "\nx=" + Math.round(Tilt.x * 100) + "  y=" + Math.round(Tilt.y * 100));
-                }
-                diag.postDelayed(this, 500);
-            }
-        });
         info.addView(Ui.text(this, "تتحدث الساعة كل دقيقة والشاشة مضاءة ما دامت خدمة FLUX (إمكانية الوصول) شغّالة.",
-                12, 0x99FFFFFF, false), Ui.lp(this, 8));
+                12, 0x99FFFFFF, false), Ui.lp(this, 2));
         Design.show(this, box);
     }
 

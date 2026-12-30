@@ -99,7 +99,7 @@ final class CornerDock {
     }
 
     private boolean allowed() {
-        if (!prefs().getBoolean("fx_corner", true)) return false;
+        if (Store.paused(s) || !prefs().getBoolean("fx_corner", true)) return false;
         KeyguardManager keys = s.getSystemService(KeyguardManager.class);
         if (keys != null && keys.isKeyguardLocked()) return false;
         // الوضع الأفقي: غالباً لعبة أو فيديو

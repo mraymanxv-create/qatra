@@ -46,7 +46,7 @@ public class EffectsActivity extends Activity {
     }
 
     private String signature() {
-        return Profile.who(this) + "|" + (DropService.instance != null);
+        return Profile.who(this) + "|" + (DropService.instance != null) + "|" + Store.paused(this);
     }
 
     @Override
@@ -63,8 +63,16 @@ public class EffectsActivity extends Activity {
         box = Design.page(this, "التأثيرات", "اختر القسم");
         final boolean live = DropService.instance != null;
         LinearLayout status = Design.card(this, box, 20);
-        status.addView(Design.row(this, -1, 0, live ? "FLUX مفعّل ويعمل" : "FLUX غير مفعّل",
-                live ? null : "اضغط لعرض الخطوات", Ui.text(this, "●", 14, live ? 0xFF4ADE80 : 0xFFFFB347, false)));
+        final boolean quiet = Store.paused(this);
+        status.addView(Design.row(this, -1, 0, !live ? "FLUX غير مفعّل" : quiet ? "FLUX في هدوء مؤقت" : "FLUX مفعّل ويعمل",
+                live ? null : "اضغط لعرض الخطوات",
+                Ui.text(this, "●", 14, live && !quiet ? 0xFF4ADE80 : 0xFFFFB347, false)));
+        PauseRow.add(this, status, new Runnable() {
+            @Override
+            public void run() {
+                recreate();
+            }
+        });
         if (!live) status.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -93,6 +101,54 @@ public class EffectsActivity extends Activity {
             @Override
             public void run() {
                 startActivity(new android.content.Intent(EffectsActivity.this, SetupActivity.class));
+            }
+        });
+        backupCard();
+    }
+
+    // ===== بياناتي وإعداداتي =====
+    private static final int SAVE = 41, OPEN = 42;
+
+    private void backupCard() {
+        LinearLayout k = Design.card(this, box, 14);
+        k.addView(Design.row(this, -1, 0, "بياناتي وإعداداتي",
+                "ملف واحد لجدولك وملاحظاتك وإعداداتك. مفتاح Gemini لا يُحفظ فيه حفاظاً على أمانه.", null));
+        k.addView(Design.pills(this,
+                Design.pill(this, "حفظ نسخة احتياطية", new Runnable() {
+                    @Override
+                    public void run() {
+                        pick(android.content.Intent.ACTION_CREATE_DOCUMENT, "application/json", SAVE);
+                    }
+                }),
+                Design.pill(this, "استعادة نسخة", new Runnable() {
+                    @Override
+                    public void run() {
+                        pick(android.content.Intent.ACTION_OPEN_DOCUMENT, "*/*", OPEN);
+                    }
+                })), Ui.lp(this, 8));
+    }
+
+    private void pick(String action, String type, int code) {
+        android.content.Intent i = new android.content.Intent(action);
+        i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+        i.setType(type);
+        if (code == SAVE) i.putExtra(android.content.Intent.EXTRA_TITLE, "FLUX-backup.json");
+        try {
+            startActivityForResult(i, code);
+        } catch (Throwable t) {
+            Toast.makeText(this, "لا يوجد منتقي ملفات على الهاتف", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, android.content.Intent data) {
+        super.onActivityResult(code, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (code == SAVE) Backup.save(this, data.getData());
+        else if (code == OPEN) Backup.restore(this, data.getData(), new Runnable() {
+            @Override
+            public void run() {
+                recreate();
             }
         });
     }
@@ -153,21 +209,7 @@ public class EffectsActivity extends Activity {
             }
         }), Ui.lp(this, 8));
 
-        LinearLayout ring = switchCard("fx_ring", "هالة اللوحة السريعة", "ضوء يدور حول كل زر عند سحب اللوحة");
-        ring.addView(Design.pill(this, "نسخ تقرير اللوحة للمطور", new Runnable() {
-            @Override
-            public void run() {
-                String report = prefs.getString("ring_debug", "");
-                if (report.isEmpty()) {
-                    Toast.makeText(EffectsActivity.this, "اسحب اللوحة السريعة كاملة أولاً", Toast.LENGTH_LONG).show();
-                    return;
-                }
-                getSystemService(android.content.ClipboardManager.class)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("FLUX", report));
-                Toast.makeText(EffectsActivity.this, "نُسخ، الصقه في المحادثة", Toast.LENGTH_SHORT).show();
-            }
-        }), Ui.lp(this, 8));
-
+        switchCard("fx_ring", "هالة اللوحة السريعة", "ضوء يدور حول كل زر عند سحب اللوحة");
         LinearLayout now = switchCard("fx_now", "Now Bar", "مواعيدي القادمة على شاشة القفل");
         if (Profile.student(this)) {
             now.addView(Design.pills(this, nowPill("قبل الحصة", 0), nowPill("أثناءها", 1), nowPill("ملخص الصباح", 2)), Ui.lp(this, 8));
@@ -227,13 +269,6 @@ public class EffectsActivity extends Activity {
         return k;
     }
 
-    private void askBluetooth() {
-        if (android.os.Build.VERSION.SDK_INT >= 31
-                && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 7);
-        }
-    }
-
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
@@ -268,7 +303,7 @@ public class EffectsActivity extends Activity {
                 public void onClick(View v) {
                     prefs.edit().putInt("vp_mode", mode).apply();
                     frames();
-                    if (mode != 2) {
+                    if (mode != 2 && !PauseRow.blocks(EffectsActivity.this)) {
                         if (DropService.instance != null) DropService.instance.demoPanel();
                         else Toast.makeText(EffectsActivity.this, "🔌", Toast.LENGTH_SHORT).show();
                     }
@@ -328,6 +363,7 @@ public class EffectsActivity extends Activity {
     }
 
     private boolean ready() {
+        if (PauseRow.blocks(this)) return false;
         if (DropService.instance == null) {
             startActivity(new android.content.Intent(this, GuideActivity.class));
             return false;
