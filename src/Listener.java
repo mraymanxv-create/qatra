@@ -21,8 +21,38 @@ public class Listener extends NotificationListenerService {
 
     @Override
     public void onListenerConnected() {
+        instance = this;
         ClockWidget.watch(this);
         MusicData.listen(this);
+    }
+
+    private static Listener instance;
+
+    @Override
+    public void onListenerDisconnected() {
+        instance = null;
+    }
+
+    // هل لتطبيق آخر نشاط يظهر في Now Bar: وسائط أو مؤقت أو مكالمة أو ملاحة أو تقدّم؟
+    static boolean busy() {
+        Listener l = instance;
+        if (l == null) return false;
+        try {
+            for (StatusBarNotification s : l.getActiveNotifications()) {
+                Notification n = s.getNotification();
+                if (l.getPackageName().equals(s.getPackageName())) continue;
+                if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return true;
+                if (!s.isOngoing()) continue;
+                String kind = String.valueOf(n.category);
+                if (kind.equals(Notification.CATEGORY_CALL) || kind.equals(Notification.CATEGORY_TRANSPORT)
+                        || kind.equals(Notification.CATEGORY_NAVIGATION) || kind.equals(Notification.CATEGORY_PROGRESS)
+                        || kind.equals(Notification.CATEGORY_STOPWATCH) || kind.equals(Notification.CATEGORY_ALARM)
+                        || n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
+                        || n.extras.getBoolean("android.requestPromotedOngoing")
+                        || n.extras.containsKey("android.ongoingActivityNoti.style")) return true;
+            }
+        } catch (Throwable ignored) { }
+        return false;
     }
 
     @Override

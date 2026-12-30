@@ -37,12 +37,17 @@ final class NowBar {
     private static final long MINUTE = 60000L;
 
     // ما ستعرضه البطاقة الآن
-    private static final class Card {
+    static final class Card {
         String key, title, text;
         long target, end; // target: نهاية العدّ ، end: متى تختفي
         int progress, max; // max = 0 يعني بلا شريط
         boolean alert, snooze;
         String head, line; // صيغة قصيرة للنمط المخصّص (null = العنوان والنص كما هما)
+        String mini; // سطر كبسولة القفل المصغّرة
+
+        String mini() {
+            return mini != null ? mini : head();
+        }
 
         String head() {
             return head != null ? head : brief(title);
@@ -82,15 +87,59 @@ final class NowBar {
         } catch (Throwable ignored) { }
     }
 
+    // كبسولة القفل تحتاج خدمة FLUX ؛ بدونها تبقى بطاقة Now Bar كما هي
+    static boolean glass(Context c) {
+        return DropService.instance != null && "glass".equals(Store.sp(c).getString("now_style", "glass"));
+    }
+
+    private static Card demo;
+
+    // ما تعرضه كبسولة القفل: بطاقة اللحظة ، وإلا أقرب حصة أو تذكير. التنبيه المؤجل يبقى إشعاراً
+    static Card current(Context c) {
+        long now = System.currentTimeMillis();
+        if (demo != null && now < Store.sp(c).getLong("now_demo", 0)) return demo;
+        Card k = pick(c, now);
+        if (k != null) return k.alert ? null : k;
+        String[] lesson = Store.nextLesson(c);
+        if (lesson != null && ("اليوم".equals(lesson[2]) || "غداً".equals(lesson[2]))) {
+            k = new Card();
+            k.title = lesson[0];
+            k.text = lesson[2] + " · " + lesson[1];
+            k.mini = brief(lesson[0]) + " · " + lesson[2] + " " + lesson[3];
+            return k;
+        }
+        String[] reminder = Store.nextReminder(c);
+        if (reminder == null) return null;
+        k = new Card();
+        k.title = reminder[0];
+        k.text = "تذكير · " + reminder[1];
+        k.mini = reminder[0] + " · " + reminder[1];
+        return k;
+    }
+
+    private static void refresh() {
+        if (DropService.instance != null) DropService.instance.glassCheck();
+    }
+
     static void update(Context c) {
         try {
             SharedPreferences sp = Store.sp(c);
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             long now = System.currentTimeMillis();
-            if (now < sp.getLong("now_demo", 0)) return; // تجربة جارية
+            if (now < sp.getLong("now_demo", 0)) { // تجربة جارية
+                refresh();
+                return;
+            }
             Card card = sp.getBoolean("fx_now", true) ? pick(c, now) : null;
+            refresh();
             if (card == null) {
                 nm.cancel(ID);
+                return;
+            }
+            // في نمط الزجاج تحل الكبسولة محل البطاقة ؛ ويبقى التنبيه المؤجل إشعاراً بصوته
+            if (glass(c) && !card.alert) {
+                nm.cancel(ID);
+                sp.edit().remove("now_key").apply();
                 return;
             }
             // إن أزاح المستخدم البطاقة بيده فلا نعيدها لنفس الموعد
@@ -176,6 +225,7 @@ final class NowBar {
             k.title = names.get(soon);
             k.text = "تبدأ بعد " + (s - minute) + " د · " + Store.hm(s);
             k.line = "بعد " + (s - minute) + " د · " + Store.hm(s);
+            k.mini = k.head() + " · بعد " + (s - minute) + " د";
             k.target = zero + s * MINUTE;
             k.end = zero + (e > s ? e : s + AFTER) * MINUTE;
             k.max = WINDOW;
@@ -198,6 +248,7 @@ final class NowBar {
                 k.text = "تنتهي بعد " + (e - minute) + " د"
                         + (next < 0 ? "" : " · ثم " + names.get(next) + " " + Store.hm(times.get(next)[0]));
                 k.line = "تنتهي بعد " + (e - minute) + " د";
+                k.mini = k.head() + " · باقٍ " + (e - minute) + " د";
                 k.target = k.end;
                 k.max = e - s;
                 k.progress = minute - s;
@@ -261,7 +312,9 @@ final class NowBar {
             }
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             nm.cancel(ID);
-            post(c, nm, k);
+            demo = k;
+            if (glass(c)) refresh();
+            else post(c, nm, k);
         } catch (Throwable t) {
             DropService.lastError = "Now Bar: " + t;
         }
@@ -272,6 +325,7 @@ final class NowBar {
         SharedPreferences sp = Store.sp(c);
         if (String.valueOf(key).startsWith("demo")) { // زر داخل التجربة لا يُحفظ
             sp.edit().remove("now_demo").apply();
+            demo = null;
             c.getSystemService(NotificationManager.class).cancel(ID);
             update(c);
             return;
@@ -310,7 +364,7 @@ final class NowBar {
     }
 
     private static void post(Context c, NotificationManager nm, Card k) {
-        boolean dark = Profile.samsung() && Store.sp(c).getBoolean("fx_now_dark", true);
+        boolean dark = !glass(c) && Profile.samsung() && Store.sp(c).getBoolean("fx_now_dark", true);
         if (dark) {
             try {
                 post(c, nm, k, true);
@@ -361,7 +415,7 @@ final class NowBar {
         PendingIntent open = PendingIntent.getActivity(c, ID, new Intent(c, Profile.student(c) ? TimetableActivity.class : RemindersActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Bundle live = new Bundle();
-        live.putBoolean("android.requestPromotedOngoing", true);
+        if (!glass(c)) live.putBoolean("android.requestPromotedOngoing", true);
         Notification.Builder b = new Notification.Builder(c, channel)
                 .setSmallIcon(Icon.createWithBitmap(dark ? thinRing() : ring()))
                 .setContentTitle(dark ? k.head() : k.title)

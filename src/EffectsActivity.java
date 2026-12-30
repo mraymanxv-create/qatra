@@ -211,15 +211,58 @@ public class EffectsActivity extends Activity {
 
         switchCard("fx_ring", "هالة اللوحة السريعة", "ضوء يدور حول كل زر عند سحب اللوحة");
         LinearLayout now = switchCard("fx_now", "Now Bar", "مواعيدي القادمة على شاشة القفل");
-        if (Profile.samsung()) {
-            nowOption(now, "fx_now_dark", true, "النمط المخصّص النظيف", "أطفئه للمقارنة بالنمط القياسي");
-            nowOption(now, "fx_now_color", false, "تجربة تلوين الكبسولة", "قد تُخرج البطاقة من Now Bar");
-        }
+        nowStyle(now);
         if (Profile.student(this)) {
             now.addView(Design.pills(this, nowPill("قبل الحصة", 0), nowPill("أثناءها", 1), nowPill("ملخص الصباح", 2)), Ui.lp(this, 8));
         } else {
             now.addView(nowPill("تجربة", 0), Ui.lp(this, 8));
         }
+    }
+
+    // كبسولة القفل الزجاجية أو بطاقة سامسونج ، ولكل منهما خياراتها
+    private void nowStyle(LinearLayout card) {
+        final boolean glass = "glass".equals(prefs.getString("now_style", "glass"));
+        final LinearLayout mine = new LinearLayout(this), theirs = new LinearLayout(this);
+        mine.setOrientation(LinearLayout.VERTICAL);
+        theirs.setOrientation(LinearLayout.VERTICAL);
+        mine.setVisibility(glass ? View.VISIBLE : View.GONE);
+        theirs.setVisibility(glass ? View.GONE : View.VISIBLE);
+        card.addView(Ui.chips(this, new String[]{"كبسولة القفل الزجاجية", "Now Bar الأصلي"}, glass ? 0 : 1, new Ui.Choose() {
+            @Override
+            public void on(int i) {
+                prefs.edit().putString("now_style", i == 0 ? "glass" : "native").remove("now_key").apply();
+                mine.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
+                theirs.setVisibility(i == 0 ? View.GONE : View.VISIBLE);
+                NowBar.update(EffectsActivity.this);
+            }
+        }), Ui.lp(this, 8));
+        final TextView label = text("", 13);
+        final int saved = prefs.getInt("glass_y", 24);
+        label.setText("ارتفاع الكبسولة: " + saved);
+        mine.addView(label, Ui.lp(this, 10));
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(220);
+        bar.setProgress(saved);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                prefs.edit().putInt("glass_y", progress).apply();
+                label.setText("ارتفاع الكبسولة: " + progress);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) { }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) { }
+        });
+        mine.addView(bar);
+        card.addView(mine);
+        if (Profile.samsung()) {
+            nowOption(theirs, "fx_now_dark", true, "النمط المخصّص النظيف", "أطفئه للمقارنة بالنمط القياسي");
+            nowOption(theirs, "fx_now_color", false, "تجربة تلوين الكبسولة", "قد تُخرج البطاقة من Now Bar");
+        }
+        card.addView(theirs);
     }
 
     private void nowOption(LinearLayout card, final String key, final boolean def, String title, String sub) {
@@ -374,6 +417,7 @@ public class EffectsActivity extends Activity {
     private int nowKind;
 
     private void tryNowBar() {
+        if (NowBar.glass(this) && PauseRow.blocks(this)) return;
         if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
             return;

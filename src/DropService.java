@@ -71,6 +71,7 @@ public class DropService extends AccessibilityService {
                     }
                 }, 350);
             } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
+                if (glassBar != null) glassBar.stop();
                 main.postDelayed(new Runnable() {
                     @Override
                     public void run() {
@@ -78,9 +79,12 @@ public class DropService extends AccessibilityService {
                         showUnlock(false);
                     }
                 }, 250);
+            } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                if (glassBar != null) glassBar.stop();
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                 // المؤقت لا يتقدم والهاتف نائم ، فنتأكد من انتهاء الهدوء عند إضاءة الشاشة
                 if (quiet) applyPause();
+                NowBar.update(DropService.this);
             } else {
                 main.removeCallbacks(standbyRun);
                 removeCharge();
@@ -89,9 +93,21 @@ public class DropService extends AccessibilityService {
         }
     };
 
+    private GlassBar glassBar;
+
+    // وضع المكتب مفتوح
+    static boolean standing() {
+        return instance != null && instance.standby != null;
+    }
+
+    void glassCheck() {
+        if (glassBar != null) glassBar.check();
+    }
+
     @Override
     protected void onServiceConnected() {
         instance = this;
+        if (glassBar == null) glassBar = new GlassBar(this);
         if (ring == null) ring = new PanelRing(this);
         if (dock == null) dock = new CornerDock(this);
         dock.changed();
@@ -105,11 +121,13 @@ public class DropService extends AccessibilityService {
             filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
             filter.addAction(Intent.ACTION_USER_PRESENT);
             filter.addAction(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
             registerReceiver(power, filter);
             listening = true;
             NowBar.start(this);
         }
         applyPause();
+        glassCheck();
     }
 
     // ===== هدوء مؤقت =====
@@ -135,10 +153,12 @@ public class DropService extends AccessibilityService {
             quiet = false;
             if (dock != null) dock.changed();
             camSync();
+            glassCheck();
         }
     }
 
     private void hideEffects() {
+        if (glassBar != null) glassBar.stop();
         main.removeCallbacks(standbyRun);
         main.removeCallbacks(camSyncRun);
         removeStandby();
@@ -159,6 +179,7 @@ public class DropService extends AccessibilityService {
     public void onDestroy() {
         if (ring != null) ring.stop();
         if (PopupCloser.running != null) PopupCloser.running.finish("توقف");
+        if (glassBar != null) glassBar.stop();
         main.removeCallbacks(pauseCheck);
         main.removeCallbacks(standbyRun);
         removeStandby();
@@ -209,6 +230,7 @@ public class DropService extends AccessibilityService {
         resetDock();
         removeCamCatcher();
         camSync();
+        glassCheck();
     }
 
     @Override
@@ -499,6 +521,7 @@ public class DropService extends AccessibilityService {
             standbyLp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             standbyLp.setFitInsetsTypes(0);
             standbyLp.screenBrightness = standbyLevel();
+            if (glassBar != null) glassBar.stop();
             standby = new StandbyView(this);
             wm.addView(standby, standbyLp);
         } catch (Throwable t) {
@@ -535,6 +558,7 @@ public class DropService extends AccessibilityService {
         if (standby == null) return;
         removeView(standby);
         standby = null;
+        glassCheck();
         if (dock != null) dock.changed();
         main.postDelayed(camSyncRun, 350);
     }
