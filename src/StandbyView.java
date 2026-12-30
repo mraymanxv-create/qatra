@@ -97,8 +97,7 @@ final class StandbyView extends View implements SensorEventListener {
         IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
-        if (android.os.Build.VERSION.SDK_INT >= 33) getContext().registerReceiver(events, f, Context.RECEIVER_EXPORTED);
-        else getContext().registerReceiver(events, f);
+        getContext().registerReceiver(events, f, Context.RECEIVER_EXPORTED);
         registered = true;
         SensorManager sm = (SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
         Sensor acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);

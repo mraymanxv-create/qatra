@@ -19,14 +19,27 @@ final class Liquid {
     private static final Shader[] GLOW = new Shader[4];
     private static final Matrix M = new Matrix();
 
+    // توهج الصفحات: أزرق هادئ بدرجاته فقط
+    private static final int[] CALM = {0xFF1D4E9E, 0xFF12386E, 0xFF23557F, 0xFF22336E};
+    private static final Shader[] CALM_GLOW = new Shader[4];
+
     static {
         for (int i = 0; i < 4; i++) {
             GLOW[i] = new RadialGradient(0, 0, 1, COL[i], COL[i] & 0xFFFFFF, Shader.TileMode.CLAMP);
+            CALM_GLOW[i] = new RadialGradient(0, 0, 1, CALM[i], CALM[i] & 0xFFFFFF, Shader.TileMode.CLAMP);
         }
     }
 
     // alpha: شدة التوهج 0..1 ، rad: نصف قطر البقعة نسبةً إلى أكبر ضلع
     static void draw(Canvas c, float l, float t, float r, float b, float alpha, float rad) {
+        draw(c, GLOW, l, t, r, b, alpha, rad);
+    }
+
+    static void calm(Canvas c, float l, float t, float r, float b, float alpha, float rad) {
+        draw(c, CALM_GLOW, l, t, r, b, alpha, rad);
+    }
+
+    private static void draw(Canvas c, Shader[] glow, float l, float t, float r, float b, float alpha, float rad) {
         float w = r - l, h = b - t;
         float time = SystemClock.uptimeMillis() / 1000f;
         float big = Math.max(w, h);
@@ -37,8 +50,8 @@ final class Liquid {
             float py = t + h * (SPOT[i][1] + idleY + Tilt.y * 0.36f * SPOT[i][2]);
             M.setScale(big * rad, big * rad);
             M.postTranslate(px, py);
-            GLOW[i].setLocalMatrix(M);
-            P.setShader(GLOW[i]);
+            glow[i].setLocalMatrix(M);
+            P.setShader(glow[i]);
             P.setAlpha((int) (255 * alpha));
             c.drawRect(l, t, r, b, P);
         }

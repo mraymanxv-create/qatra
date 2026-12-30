@@ -211,6 +211,22 @@ public class EffectsActivity extends Activity {
 
         switchCard("fx_ring", "هالة اللوحة السريعة", "ضوء يدور حول كل زر عند سحب اللوحة");
         LinearLayout now = switchCard("fx_now", "Now Bar", "مواعيدي القادمة على شاشة القفل");
+        if (Profile.samsung()) {
+            final Design.Toggle dark = new Design.Toggle(this);
+            dark.set(prefs.getBoolean("fx_now_dark", true));
+            LinearLayout row = Design.row(this, -1, 0, "الشكل الداكن (تجريبي)", "أطفئه إن ظهرت البطاقة بشكل خاطئ", dark);
+            now.addView(row);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Design.tap(v);
+                    boolean on = !prefs.getBoolean("fx_now_dark", true);
+                    prefs.edit().putBoolean("fx_now_dark", on).apply();
+                    dark.set(on);
+                    NowBar.update(EffectsActivity.this);
+                }
+            });
+        }
         if (Profile.student(this)) {
             now.addView(Design.pills(this, nowPill("قبل الحصة", 0), nowPill("أثناءها", 1), nowPill("ملخص الصباح", 2)), Ui.lp(this, 8));
         } else {
@@ -353,8 +369,7 @@ public class EffectsActivity extends Activity {
     private int nowKind;
 
     private void tryNowBar() {
-        if (android.os.Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 8);
             return;
         }

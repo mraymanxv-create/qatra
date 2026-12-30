@@ -13,7 +13,9 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.SweepGradient;
+import android.graphics.LinearGradient;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -373,35 +375,53 @@ final class CornerDock {
             }
         };
 
+        // الحلقة المجوفة: ظل ، جسم زجاجي بسماكة ، حافتان رفيعتان ولمعتان منحنيتان. التدرجات تُبنى مرة واحدة
+        private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint body = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF arc = new RectF();
+
         Orb(Context c) {
             super(c);
+            float r = 15 * d;
+            shadow.setShader(new RadialGradient(0, 0, 23 * d,
+                    new int[]{0x00000000, 0x00000000, 0x70000000, 0x00000000},
+                    new float[]{0f, 0.45f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+            body.setStyle(Paint.Style.STROKE);
+            body.setStrokeWidth(7 * d);
+            body.setShader(new LinearGradient(-r, -r, r, r,
+                    new int[]{0xF2C9DAF5, 0xF22E5396, 0xF20D1A3A, 0xF25B7DB8},
+                    new float[]{0f, 0.35f, 0.72f, 1f}, Shader.TileMode.CLAMP));
             postDelayed(fade, 3000);
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = 15 * d;
+            float r = 15 * d;
+            c.translate(getWidth() / 2f, getHeight() / 2f);
             float scale = getWidth() / (ORB * d);
-            c.scale(scale, scale, cx, cy);
-            SweepGradient g = new SweepGradient(cx, cy, new int[]{
-                    0xFFFF6EC4, 0xFF7873F5, 0xFF4ADE80, 0xFFFF6EC4}, null);
+            c.scale(scale, scale);
+            c.drawCircle(0, 0, 23 * d, shadow);
+            c.drawCircle(0, 0, r, body);
             p.setStyle(Paint.Style.STROKE);
-            p.setShader(g);
-            p.setStrokeWidth(12 * d);
-            p.setAlpha(60);
-            c.drawCircle(cx, cy, r, p);
-            p.setStrokeWidth(7 * d);
-            p.setAlpha(255);
-            c.drawCircle(cx, cy, r, p);
-            p.setShader(null);
-            p.setColor(0xCCFFFFFF);
-            p.setStrokeWidth(2 * d);
             p.setStrokeCap(Paint.Cap.ROUND);
-            c.drawArc(new RectF(cx - r, cy - r, cx + r, cy + r), 190, 70, false, p);
+            p.setStrokeWidth(d);
+            p.setColor(0x80D6E6FF);
+            c.drawCircle(0, 0, r + 3.5f * d, p);
+            p.setColor(0x4DD6E6FF);
+            c.drawCircle(0, 0, r - 3.5f * d, p);
+            p.setStrokeWidth(2 * d);
+            p.setColor(0xE6FFFFFF);
+            arc.set(-r - 1.5f * d, -r - 1.5f * d, r + 1.5f * d, r + 1.5f * d);
+            c.drawArc(arc, 195, 68, false, p);
+            p.setColor(0x80BFD8FF);
+            arc.set(-r + 1.5f * d, -r + 1.5f * d, r - 1.5f * d, r - 1.5f * d);
+            c.drawArc(arc, 25, 55, false, p);
             if (column != null) {
                 float k = 4 * d;
-                c.drawLine(cx - k, cy - k, cx + k, cy + k, p);
-                c.drawLine(cx + k, cy - k, cx - k, cy + k, p);
+                p.setStrokeWidth(1.5f * d);
+                p.setColor(0xF2FFFFFF);
+                c.drawLine(-k, -k, k, k, p);
+                c.drawLine(k, -k, -k, k, p);
             }
         }
 
@@ -447,22 +467,23 @@ final class CornerDock {
     // ===== العمود الزجاجي =====
     private final class Column extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int[] colors = {0xFFFFD166, 0xFF8FB8FF, 0xFF5DE0C0, 0xFFC9A7FF, 0xFFFF8FA3, 0xFF4ADE80, 0xFFFFB37A};
+        private final LiquidGlass.Lens glass = new LiquidGlass.Lens(s);
+        private final Paint shade = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final Path path = new Path();
 
         Column(Context c) {
             super(c);
+            shade.setColor(0x33000000);
+            shade.setShadowLayer(3 * d, 0, d, 0x99000000);
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth();
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0xE6161A2C);
-            c.drawRoundRect(new RectF(1, 1, w - 1, getHeight() - 1), 29 * d, 29 * d, p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(d);
-            p.setColor(0x55FFFFFF);
-            c.drawRoundRect(new RectF(1, 1, w - 1, getHeight() - 1), 29 * d, 29 * d, p);
+            float w = getWidth(), in = 2 * d;
+            rect.set(in, in, w - in, getHeight() - in - d);
+            c.drawRoundRect(rect, 29 * d, 29 * d, shade);
+            glass.draw(c, rect.left, rect.top, rect.right, rect.bottom, 29 * d, LiquidGlass.COLUMN);
             for (int k = 0; k < ITEMS.length; k++) {
                 int i = ITEMS[k];
                 float cy = (6 + k * STEP + 19) * d;
@@ -472,10 +493,10 @@ final class CornerDock {
                 p.setStrokeWidth(2 * d);
                 p.setStrokeCap(Paint.Cap.ROUND);
                 p.setStrokeJoin(Paint.Join.ROUND);
-                p.setColor(colors[i]);
+                p.setColor(0xFFDCEBFF);
                 icon(c, i);
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(0xFFE8E8F0);
+                p.setColor(0xFFFFFFFF);
                 p.setTextSize(9 * d);
                 p.setTextAlign(Paint.Align.CENTER);
                 c.drawText(LABELS[i], 0, 24 * d, p);
@@ -488,11 +509,12 @@ final class CornerDock {
         }
 
         private void box(Canvas c, float l, float t, float r, float b) {
-            c.drawRoundRect(new RectF(l * d, t * d, r * d, b * d), 2 * d, 2 * d, p);
+            rect.set(l * d, t * d, r * d, b * d);
+            c.drawRoundRect(rect, 2 * d, 2 * d, p);
         }
 
         private void icon(Canvas c, int i) {
-            Path path = new Path();
+            path.rewind();
             if (i == 0) {
                 box(c, -11, -7, 11, 7);
                 for (int x = -6; x <= 6; x += 4) line(c, x, -3, x, -3);

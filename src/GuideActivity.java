@@ -12,7 +12,6 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Rational;
@@ -47,18 +46,15 @@ public class GuideActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         // الإذن المقيّد ظهر ابتداءً من Android 13
-        steps = Build.VERSION.SDK_INT >= 33
-                ? new String[]{
+        steps = new String[]{
                 "إمكانية الوصول ← التطبيقات المثبتة ← اضغط FLUX، ثم «إغلاق»",
                 "الإعدادات ← التطبيقات ← FLUX",
                 "⋮ في الأعلى ← «السماح بالإعدادات المقيّدة»",
-                "ارجع إلى إمكانية الوصول ← FLUX ← تشغيل"}
-                : new String[]{"إمكانية الوصول ← التطبيقات المثبتة ← FLUX ← تشغيل"};
+                "ارجع إلى إمكانية الوصول ← FLUX ← تشغيل"};
         if (saved != null) step = saved.getInt("step");
         IntentFilter f = new IntentFilter(NEXT);
         f.addAction(BACK);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(moves, f, Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(moves, f);
+        registerReceiver(moves, f, Context.RECEIVER_NOT_EXPORTED);
         full();
     }
 

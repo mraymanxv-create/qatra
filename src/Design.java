@@ -80,26 +80,55 @@ final class Design {
         }
     }
 
+    // مفتاح زجاجي: إبهامه قطرة تتمدد في الطريق وترتد عند الوصول
     static final class Toggle extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean on;
+        private final LiquidGlass.Lens track, thumb;
+        private final float[] move = new float[2];
+        private float goal;
+        private long last;
 
         Toggle(Context c) {
             super(c);
+            track = new LiquidGlass.Lens(c);
+            thumb = new LiquidGlass.Lens(c);
         }
 
         void set(boolean value) {
-            on = value;
+            goal = value ? 1f : 0f;
+            if (isLaidOut()) {
+                last = android.os.SystemClock.uptimeMillis();
+            } else {
+                move[0] = goal;
+                move[1] = 0;
+                last = 0;
+            }
             invalidate();
         }
 
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight(), r = h / 2f;
-            p.setColor(on ? 0xFF8A5BFF : 0x33FFFFFF);
-            c.drawRoundRect(new RectF(0, 0, w, h), r, r, p);
-            p.setColor(Color.WHITE);
-            c.drawCircle(on ? r : w - r, r, r - h * 0.11f, p);
+            long now = android.os.SystemClock.uptimeMillis();
+            boolean moving = last != 0 && LiquidGlass.spring(move, goal, (now - last) / 1000f);
+            last = moving ? now : 0;
+            float on = Math.max(0f, Math.min(1f, move[0]));
+            track.draw(c, 0, 0, w, h, r, mix(0x40AFC4EE, 0xF02F66D0, on));
+            float tr = r - h * 0.11f;
+            float stretch = Math.min(Math.abs(move[1]) * 0.07f, 0.5f);
+            float halfW = tr * (1 + stretch), halfH = tr * (1 - stretch * 0.22f);
+            float cx = (w - r) + move[0] * (2 * r - w);
+            cx = Math.max(halfW + 1, Math.min(w - halfW - 1, cx));
+            thumb.draw(c, cx - halfW, r - halfH, cx + halfW, r + halfH, halfH, 0xF2E3EDFF);
+            if (moving) postInvalidateOnAnimation();
+        }
+
+        private static int mix(int a, int b, float t) {
+            int out = 0;
+            for (int s = 0; s < 32; s += 8) {
+                int x = (a >>> s) & 255, y = (b >>> s) & 255;
+                out |= ((int) (x + (y - x) * t)) << s;
+            }
+            return out;
         }
     }
 
@@ -122,7 +151,7 @@ final class Design {
         scroll.setFitsSystemWindows(true);
         scroll.addView(box);
         FrameLayout root = new FrameLayout(a);
-        root.addView(new LiquidBg(a, new int[]{0xFF3A1B7A, 0xFF150F3A, 0xFF06050F}));
+        root.addView(new LiquidBg(a, new int[]{0xFF0F2050, 0xFF08102A, 0xFF03050D}));
         root.addView(scroll);
         a.setContentView(root);
     }

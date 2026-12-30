@@ -279,8 +279,7 @@ public class DropService extends AccessibilityService {
     private void onBluetooth(Intent i) {
         try {
             if (!prefs().getBoolean("fx_notif", true)) return;
-            if (android.os.Build.VERSION.SDK_INT >= 31
-                    && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+            if (checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
             android.bluetooth.BluetoothDevice dev = i.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE);
             if (dev == null) return;
             android.bluetooth.BluetoothClass cls = dev.getBluetoothClass();

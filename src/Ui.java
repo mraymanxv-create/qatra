@@ -52,7 +52,8 @@ final class Ui {
         TextView t = text(c, s, 16, Color.WHITE, false);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14));
-        t.setBackground(glass(c, strong ? 0x558A5BFF : 0x26FFFFFF, strong ? 0x99FFFFFF : 0x55FFFFFF, 24));
+        t.setBackground(new LiquidGlass.Backing(c, strong ? LiquidGlass.STRONG : LiquidGlass.NORMAL, 24));
+        LiquidGlass.press(t);
         t.setOnClickListener(l);
         return t;
     }
@@ -78,35 +79,8 @@ final class Ui {
     }
 
     // صف خيارات: ينتقي واحداً منها ويلوّنه
-    static LinearLayout chips(final Context c, String[] labels, int selected, final Choose ch) {
-        final LinearLayout row = new LinearLayout(c);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        for (int i = 0; i < labels.length; i++) {
-            final int k = i;
-            TextView t = text(c, labels[i], 14, Color.WHITE, false);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(dp(c, 6), dp(c, 11), dp(c, 6), dp(c, 11));
-            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1f);
-            l.setMargins(dp(c, 3), 0, dp(c, 3), 0);
-            row.addView(t, l);
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    mark(c, row, k);
-                    ch.on(k);
-                }
-            });
-        }
-        mark(c, row, selected);
-        return row;
-    }
-
-    private static void mark(Context c, LinearLayout row, int sel) {
-        for (int i = 0; i < row.getChildCount(); i++) {
-            boolean on = i == sel;
-            row.getChildAt(i).setBackground(glass(c, on ? 0x668A5BFF : 0x1FFFFFFF, on ? 0xFFB9A2FF : 0x44FFFFFF, 16));
-        }
+    static LinearLayout chips(Context c, String[] labels, int selected, Choose ch) {
+        return new LiquidChips(c, labels, selected, ch);
     }
 
     // يلفّ المحتوى بخلفية الصفحات الزجاجية مع تمرير
@@ -117,7 +91,7 @@ final class Ui {
         scroll.setFitsSystemWindows(true);
         scroll.addView(box);
         FrameLayout root = new FrameLayout(a);
-        root.addView(new LiquidBg(a, new int[]{0xFF2A1B6A, 0xFF120E33, 0xFF06050F}));
+        root.addView(new LiquidBg(a, new int[]{0xFF0F2050, 0xFF08102A, 0xFF03050D}));
         root.addView(scroll);
         return root;
     }

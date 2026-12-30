@@ -67,6 +67,6 @@ final class LiquidBg extends View {
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
         c.drawRect(0, 0, w, h, back);
-        Liquid.draw(c, 0, 0, w, h, 0.6f, 0.5f);
+        Liquid.calm(c, 0, 0, w, h, 0.6f, 0.5f);
     }
 }

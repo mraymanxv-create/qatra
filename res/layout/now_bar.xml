@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="rtl"
+    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+    android:background="@drawable/now_bg">
+  <ImageView android:id="@+id/now_icon" android:layout_width="24dp" android:layout_height="24dp"/>
+  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+      android:orientation="vertical" android:layout_marginStart="10dp" android:layout_marginEnd="10dp">
+    <TextView android:id="@+id/now_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" android:maxLines="1"
+        android:ellipsize="end"/>
+    <TextView android:id="@+id/now_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#FFB7CBEF" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
+  </LinearLayout>
+  <Chronometer android:id="@+id/now_clock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:textColor="#FFDCEBFF" android:textSize="18sp" android:textStyle="bold"/>
+</LinearLayout>

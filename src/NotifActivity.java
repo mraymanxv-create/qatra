@@ -128,7 +128,7 @@ public class NotifActivity extends Activity {
     private void perm(LinearLayout card, String title, boolean ok, final Runnable fix) {
         TextView end = Ui.text(this, ok ? "✓" : "أصلح", ok ? 18 : 13, ok ? 0xFF4ADE80 : Color.WHITE, true);
         if (!ok) {
-            end.setBackground(Ui.glass(this, 0x668A5BFF, 0xFFB9A2FF, 14));
+            end.setBackground(Ui.glass(this, LiquidGlass.STRONG, 0x99BFD8FF, 14));
             end.setPadding(Ui.dp(this, 14), Ui.dp(this, 7), Ui.dp(this, 14), Ui.dp(this, 7));
         }
         LinearLayout r = Design.row(this, -1, 0, title, null, end);
@@ -143,8 +143,7 @@ public class NotifActivity extends Activity {
 
     // عند التشغيل نطلب كل ما ينقص
     private void askAll() {
-        if (android.os.Build.VERSION.SDK_INT >= 31
-                && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 7);
             return;
         }

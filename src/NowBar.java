@@ -17,6 +17,8 @@ import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.drawable.Icon;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.widget.RemoteViews;
 import android.service.notification.StatusBarNotification;
 
 import org.json.JSONArray;
@@ -286,6 +288,48 @@ final class NowBar {
     }
 
     private static void post(Context c, NotificationManager nm, Card k) {
+        boolean dark = Profile.samsung() && Store.sp(c).getBoolean("fx_now_dark", true);
+        if (dark) {
+            try {
+                post(c, nm, k, true);
+                return;
+            } catch (Throwable t) {
+                // رفض الهاتف المفاتيح الإضافية: نعود للإشعار القياسي
+                DropService.lastError = "Now Bar الداكن: " + t;
+            }
+        }
+        post(c, nm, k, false);
+    }
+
+    // مفاتيح سامسونج غير الموثقة: قد يتجاهلها الهاتف أو يطبق بعضها
+    private static Bundle samsung(Context c, Card k, long now) {
+        android.content.res.Resources res = c.getResources();
+        String pkg = c.getPackageName();
+        RemoteViews v = new RemoteViews(pkg, res.getIdentifier("now_bar", "layout", pkg));
+        v.setImageViewBitmap(res.getIdentifier("now_icon", "id", pkg), ring());
+        v.setTextViewText(res.getIdentifier("now_title", "id", pkg), k.title);
+        v.setTextViewText(res.getIdentifier("now_text", "id", pkg), k.text);
+        int clock = res.getIdentifier("now_clock", "id", pkg);
+        if (k.target > now) {
+            v.setChronometer(clock, SystemClock.elapsedRealtime() + (k.target - now), null, true);
+            v.setChronometerCountDown(clock, true);
+        } else {
+            v.setViewVisibility(clock, android.view.View.GONE);
+        }
+        Bundle b = new Bundle();
+        String head = "android.ongoingActivityNoti.";
+        b.putInt(head + "style", 1);
+        b.putParcelable(head + "chronometerRemoteView", v);
+        b.putInt(head + "chronometerRemoteViewPosition", 1);
+        b.putString(head + "chronometerRemoteViewTag", "flux_now_rv");
+        b.putInt(head + "nowbarChronometerPosition", 1);
+        b.putString(head + "nowbarPrimaryInfo", k.title);
+        b.putString(head + "nowbarSecondaryInfo", k.text);
+        b.putInt(head + "chipBgColor", 0xFF0B1730);
+        return b;
+    }
+
+    private static void post(Context c, NotificationManager nm, Card k, boolean dark) {
         String channel = k.alert ? "flux_now_alert" : "flux_now";
         nm.createNotificationChannel(k.alert
                 ? new NotificationChannel(channel, "التذكير المؤجل", NotificationManager.IMPORTANCE_DEFAULT)
@@ -303,7 +347,7 @@ final class NowBar {
                 .setContentTitle(k.title)
                 .setContentText(k.text)
                 .setContentIntent(open)
-                .setColor(0xFF000000)
+                .setColor(0xFF0B1730)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -319,6 +363,7 @@ final class NowBar {
             b.addAction(new Notification.Action.Builder((Icon) null, "ذكّرني بعد " + SNOOZE + " د",
                     action(c, "snooze", k.key, k.title)).build());
         }
+        if (dark) b.addExtras(samsung(c, k, now));
         nm.notify(ID, b.build());
     }
 

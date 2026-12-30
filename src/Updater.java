@@ -167,11 +167,9 @@ final class Updater {
                     pi = app.getPackageManager().getPackageInstaller();
                     PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                     if (total > 0) sp.setSize(total);
-                    if (Build.VERSION.SDK_INT >= 31) {
-                        try {
-                            sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-                        } catch (Throwable t) { }
-                    }
+                    try {
+                        sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                    } catch (Throwable t) { }
                     id = pi.createSession(sp);
                     s = pi.openSession(id);
                     OutputStream out = s.openWrite("FLUX.apk", 0, total > 0 ? total : -1);
