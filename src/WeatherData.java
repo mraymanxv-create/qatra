@@ -34,6 +34,71 @@ final class WeatherData {
         return w;
     }
 
+    // تفاصيل الكبسولة: من آخر ملف محفوظ ، بلا إنترنت
+    static final class Hour {
+        long at;
+        int temp, code, rain;
+        boolean day;
+    }
+
+    int hum, wind, rain, max, min;
+    long at;
+    boolean more; // وصلت التفاصيل (الرياح والساعات ...)
+    final java.util.ArrayList<Hour> next = new java.util.ArrayList<Hour>(); // أربع ساعات قادمة
+
+    private static String parsed = "";
+    private static JSONObject json;
+
+    // null إن لم تُحدَّد المدينة أو لم يصل أي طقس بعد
+    static WeatherData full(Context c) {
+        SharedPreferences sp = Store.sp(c);
+        WeatherData w = read(c);
+        String raw = sp.getString("w_more", "");
+        w.at = sp.getLong("w_at", 0);
+        if (w.place.length() == 0) return null;
+        // بعد التحديث مباشرة: نعرض الحرارة المحفوظة حتى تصل التفاصيل
+        if (raw.length() == 0) return w.at > 0 ? w : null;
+        try {
+            if (!raw.equals(parsed)) {
+                json = new JSONObject(raw);
+                parsed = raw;
+            }
+            long now = System.currentTimeMillis() / 1000;
+            JSONObject current = json.getJSONObject("current");
+            w.hum = (int) Math.round(current.optDouble("relative_humidity_2m", 0));
+            w.wind = (int) Math.round(current.optDouble("wind_speed_10m", 0));
+            JSONObject daily = json.getJSONObject("daily");
+            JSONArray days = daily.getJSONArray("time");
+            for (int i = 0; i < days.length(); i++) {
+                if (i > 0 && days.getLong(i) > now) break;
+                w.max = (int) Math.round(daily.getJSONArray("temperature_2m_max").optDouble(i, 0));
+                w.min = (int) Math.round(daily.getJSONArray("temperature_2m_min").optDouble(i, 0));
+            }
+            JSONObject hourly = json.getJSONObject("hourly");
+            JSONArray times = hourly.getJSONArray("time");
+            for (int i = 0; i < times.length() && w.next.size() < 4; i++) {
+                long t = times.getLong(i);
+                if (t <= now - 3600) continue;
+                if (t <= now) { // الساعة الجارية: منها احتمال المطر
+                    w.rain = hourly.getJSONArray("precipitation_probability").optInt(i, 0);
+                    continue;
+                }
+                Hour h = new Hour();
+                h.at = t * 1000;
+                h.temp = (int) Math.round(hourly.getJSONArray("temperature_2m").optDouble(i, 0));
+                h.code = hourly.getJSONArray("weather_code").optInt(i, 0);
+                h.rain = hourly.getJSONArray("precipitation_probability").optInt(i, 0);
+                h.day = hourly.getJSONArray("is_day").optInt(i, 1) == 1;
+                w.next.add(h);
+            }
+            w.more = true;
+            return w;
+        } catch (Throwable t) {
+            DropService.lastError = "الطقس: " + t;
+            return null;
+        }
+    }
+
     String sky() {
         if (code == 0) return day ? "صحو" : "ليلة صافية";
         if (code <= 2) return "غيوم قليلة";
@@ -46,7 +111,7 @@ final class WeatherData {
 
     static void setPlace(Context c, String name, double lat, double lon) {
         Store.sp(c).edit().putString("w_place", name).putString("w_lat", String.valueOf(lat))
-                .putString("w_lon", String.valueOf(lon)).putLong("w_at", 0).apply();
+                .putString("w_lon", String.valueOf(lon)).putLong("w_at", 0).remove("w_more").apply();
     }
 
     static String get(String address) throws Exception {
@@ -84,7 +149,7 @@ final class WeatherData {
         final Context c = context.getApplicationContext();
         final SharedPreferences sp = Store.sp(c);
         long now = System.currentTimeMillis();
-        boolean fresh = now - sp.getLong("w_at", 0) < 30 * 60000L || now - tried < 60000L;
+        boolean fresh = now - sp.getLong("w_at", 0) < 30 * 60000L && sp.contains("w_more") || now - tried < 60000L;
         if (sp.getString("w_place", "").length() == 0 || (!force && (busy || fresh))) {
             if (done != null) done.run();
             return;
@@ -95,12 +160,15 @@ final class WeatherData {
             @Override
             public void run() {
                 try {
-                    JSONObject o = new JSONObject(get("https://api.open-meteo.com/v1/forecast?current=temperature_2m,weather_code,is_day"
-                            + "&latitude=" + sp.getString("w_lat", "0") + "&longitude=" + sp.getString("w_lon", "0")))
-                            .getJSONObject("current");
+                    String raw = get("https://api.open-meteo.com/v1/forecast?current=temperature_2m,weather_code,is_day,relative_humidity_2m,wind_speed_10m"
+                            + "&hourly=temperature_2m,weather_code,precipitation_probability,is_day"
+                            + "&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto&timeformat=unixtime"
+                            + "&latitude=" + sp.getString("w_lat", "0") + "&longitude=" + sp.getString("w_lon", "0"));
+                    JSONObject o = new JSONObject(raw).getJSONObject("current");
                     sp.edit().putInt("w_temp", (int) Math.round(o.getDouble("temperature_2m")))
                             .putInt("w_code", o.getInt("weather_code"))
                             .putBoolean("w_day", o.optInt("is_day", 1) == 1)
+                            .putString("w_more", raw)
                             .putLong("w_at", System.currentTimeMillis()).apply();
                 } catch (Throwable t) {
                     DropService.lastError = "الطقس: " + t;

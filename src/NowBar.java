@@ -41,7 +41,8 @@ final class NowBar {
         String key, title, text;
         long target, end; // target: نهاية العدّ ، end: متى تختفي
         int progress, max; // max = 0 يعني بلا شريط
-        boolean alert, snooze;
+        boolean alert, snooze, reminder;
+        boolean live; // بطاقة اللحظة: تبدأ بها كبسولة القفل
         String head, line; // صيغة قصيرة للنمط المخصّص (null = العنوان والنص كما هما)
         String mini; // سطر كبسولة القفل المصغّرة
 
@@ -94,26 +95,35 @@ final class NowBar {
 
     private static Card demo;
 
-    // ما تعرضه كبسولة القفل: بطاقة اللحظة ، وإلا أقرب حصة أو تذكير. التنبيه المؤجل يبقى إشعاراً
-    static Card current(Context c) {
+    // صفحتا كبسولة القفل: {الحصة، التذكير} ، وأيهما null لا يظهر. التنبيه المؤجل يبقى إشعاراً
+    static Card[] faces(Context c) {
         long now = System.currentTimeMillis();
-        if (demo != null && now < Store.sp(c).getLong("now_demo", 0)) return demo;
+        if (demo != null && now < Store.sp(c).getLong("now_demo", 0)) return new Card[]{demo, null};
         Card k = pick(c, now);
-        if (k != null) return k.alert ? null : k;
+        if (k != null) k.live = true;
+        Card lesson = k != null && !k.reminder && !k.alert ? k : lessonCard(c);
+        Card reminder = k != null && k.alert ? null : k != null && k.reminder ? k : reminderCard(c);
+        return new Card[]{lesson, reminder};
+    }
+
+    private static Card lessonCard(Context c) {
         String[] lesson = Store.nextLesson(c);
-        if (lesson != null && ("اليوم".equals(lesson[2]) || "غداً".equals(lesson[2]))) {
-            k = new Card();
-            k.title = lesson[0];
-            k.text = lesson[2] + " · " + lesson[1];
-            k.mini = brief(lesson[0]) + " · " + lesson[2] + " " + lesson[3];
-            return k;
-        }
+        if (lesson == null || !("اليوم".equals(lesson[2]) || "غداً".equals(lesson[2]))) return null;
+        Card k = new Card();
+        k.title = lesson[0];
+        k.text = lesson[2] + " · " + lesson[1];
+        k.mini = brief(lesson[0]) + " · " + lesson[2] + " " + lesson[3];
+        return k;
+    }
+
+    private static Card reminderCard(Context c) {
         String[] reminder = Store.nextReminder(c);
         if (reminder == null) return null;
-        k = new Card();
+        Card k = new Card();
         k.title = reminder[0];
         k.text = "تذكير · " + reminder[1];
         k.mini = reminder[0] + " · " + reminder[1];
+        k.reminder = true;
         return k;
     }
 
@@ -172,6 +182,7 @@ final class NowBar {
             k.end = until + AFTER * MINUTE;
             k.alert = true;
             k.snooze = true;
+            k.reminder = true;
             return k;
         }
 
@@ -222,6 +233,7 @@ final class NowBar {
             int s = times.get(soon)[0], e = times.get(soon)[1];
             Card k = new Card();
             k.key = date + "|" + s + "|" + names.get(soon);
+            k.reminder = soon >= count;
             k.title = names.get(soon);
             k.text = "تبدأ بعد " + (s - minute) + " د · " + Store.hm(s);
             k.line = "بعد " + (s - minute) + " د · " + Store.hm(s);
@@ -237,6 +249,7 @@ final class NowBar {
             int s = times.get(running)[0], e = times.get(running)[1];
             Card k = new Card();
             k.key = date + "|" + s + "|" + names.get(running);
+            k.reminder = running >= count;
             k.title = names.get(running);
             k.end = zero + (e > s ? e : s + AFTER) * MINUTE;
             if (e > s) {
