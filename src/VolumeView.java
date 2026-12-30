@@ -12,7 +12,7 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
-// لوحة الصوت: أنبوب زجاجي ثلاثي الأبعاد بسائل أبيض لؤلؤي (0) أو أسود زجاجي (1)
+// لوحة الصوت: لؤلؤي (0) ، أسود زجاجي (1) ، كريستال أزرق (3) ، شريط الحافة (4). الرقم 2 = لوحة سامسونج
 final class VolumeView extends View {
     static final int W = 84, H = 270;   // dp
     private static final Paint P = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -25,6 +25,22 @@ final class VolumeView extends View {
     private float target, cur, appear;
     private long idleSince, last;
     private boolean leaving;
+    private final VolumeSkin skin; // للشكلين الأزرقين فقط
+    private float speed;           // سرعة السائل (نابض)
+    private float phase;           // 0 داخل الحافة ، 1 ظاهر
+
+    static int widthDp(int theme) {
+        return theme == VolumeSkin.EDGE ? VolumeSkin.EDGE_W : W;
+    }
+
+    static int heightDp(int theme) {
+        return theme == VolumeSkin.EDGE ? VolumeSkin.EDGE_H : H;
+    }
+
+    // شريط الحافة يبدأ أعلى، بجانب أزرار الصوت
+    static int defaultY(int theme) {
+        return theme == VolumeSkin.EDGE ? 32 : 50;
+    }
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -33,9 +49,25 @@ final class VolumeView extends View {
             float dt = Math.min(50, now - last) / 16f;
             last = now;
             Tilt.smooth();
-            cur += (target - cur) * Math.min(1f, 0.20f * dt);
-            if (Math.abs(target - cur) < 0.001f) cur = target;
-            if (leaving) appear -= 0.07f * dt; else appear = Math.min(1f, appear + 0.10f * dt);
+            float ms = dt * 16;
+            if (skin != null) {
+                // نابض بارتداد خفيف عند التوقف
+                for (float left = ms / 1000f; left > 0; left -= 0.008f) {
+                    float step = Math.min(left, 0.008f);
+                    speed += ((target - cur) * 260f - speed * 21f) * step;
+                    cur += speed * step;
+                }
+                if (Math.abs(target - cur) < 0.001f && Math.abs(speed) < 0.01f) {
+                    cur = target;
+                    speed = 0;
+                }
+                phase = leaving ? phase - ms / 240f : Math.min(1f, phase + ms / 260f);
+                appear = Math.max(0f, phase);
+            } else {
+                cur += (target - cur) * Math.min(1f, 0.20f * dt);
+                if (Math.abs(target - cur) < 0.001f) cur = target;
+                if (leaving) appear -= 0.07f * dt; else appear = Math.min(1f, appear + 0.10f * dt);
+            }
             if (!leaving && now - idleSince > 1900) leaving = true;
             if (leaving && appear <= 0f) {
                 done.run();
@@ -51,6 +83,7 @@ final class VolumeView extends View {
         this.theme = theme;
         this.done = done;
         this.d = c.getResources().getDisplayMetrics().density;
+        this.skin = theme >= VolumeSkin.CRYSTAL ? new VolumeSkin(theme, d) : null;
     }
 
     void show(float level) {
@@ -88,6 +121,11 @@ final class VolumeView extends View {
             float tubeTop = (44 + 5) * d;
             float base = (44 + 210 - 5 - 40) * d;
             float span = base - tubeTop - 4 * d;
+            if (skin != null) {
+                boolean edge = theme == VolumeSkin.EDGE;
+                base = (edge ? VolumeSkin.EDGE_BOTTOM : VolumeSkin.TUBE_BOTTOM) * d;
+                span = base - (edge ? VolumeSkin.EDGE_TOP : VolumeSkin.TUBE_TOP) * d;
+            }
             float level = Math.max(0f, Math.min(1f, (base - e.getY()) / span));
             target = level;
             idleSince = SystemClock.uptimeMillis();
@@ -99,10 +137,28 @@ final class VolumeView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
+        if (theme == VolumeSkin.EDGE) {
+            edge(c);
+            return;
+        }
         int sv = c.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (255 * Math.max(0f, Math.min(1f, appear))));
         c.translate((1 - appear) * 34 * d, 0);
         float slosh = (float) Math.sin(SystemClock.uptimeMillis() / 130.0) * Math.min(7f, Math.abs(target - cur) * 60f);
-        paint(c, getWidth(), getHeight(), d, cur, theme, Tilt.x * 9f + slosh, SystemClock.uptimeMillis() / 1000f);
+        if (skin != null) skin.draw(c, cur, Math.round(target * 100), Tilt.x * 3f + slosh * 0.4f);
+        else paint(c, getWidth(), getHeight(), d, cur, theme, Tilt.x * 9f + slosh, SystemClock.uptimeMillis() / 1000f);
+        c.restoreToCount(sv);
+    }
+
+    // يخرج من داخل الحافة ويتمدد كقطرة ؛ المحور على الحافة فلا ينفتح أي فراغ
+    private void edge(Canvas c) {
+        float p = Math.max(0f, Math.min(1f, phase)), u = p - 1;
+        float a = leaving ? 1 + u * u * u : 1 + u * u * (2.6f * u + 1.6f);
+        int sv = c.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (255 * Math.min(1f, p * 3)));
+        c.translate(Math.max(0f, 1 - a) * getWidth(), 0);
+        float over = Math.max(0f, a - 1);
+        c.scale(1 + over * 1.2f, 1 - over * 0.25f, getWidth(), getHeight() / 2f);
+        float slosh = (float) Math.sin(SystemClock.uptimeMillis() / 110.0) * Math.min(2f, Math.abs(speed) * 1.5f);
+        skin.draw(c, cur, Math.round(target * 100), Tilt.x * 2.5f + slosh);
         c.restoreToCount(sv);
     }
 
@@ -145,6 +201,14 @@ final class VolumeView extends View {
 
     // يرسم الأنبوب كاملاً داخل مساحة (w × h) ؛ يُستعمل للوحة وللمعاينات
     static void paint(Canvas c, float w, float h, float d, float f, int theme, float tiltDeg, float time) {
+        if (theme >= VolumeSkin.CRYSTAL) { // للمعاينة فقط ، اللوحة الحيّة تحتفظ بنسختها
+            c.save();
+            if (theme == VolumeSkin.EDGE) c.translate(w - VolumeSkin.EDGE_W * d, (h - VolumeSkin.EDGE_H * d) / 2f);
+            else c.translate(w / 2f - W * d / 2f, 0);
+            new VolumeSkin(theme, d).draw(c, f, Math.round(f * 100), 1.5f);
+            c.restore();
+            return;
+        }
         boolean black = theme == 1;
         int A = black ? 0xFF3E3E48 : 0xFFFFFFFF;
         int B = black ? 0xFF030304 : 0xFFAEB8C8;

@@ -15,6 +15,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Rect;
 import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.SystemClock;
@@ -40,6 +41,12 @@ final class DropView extends View {
     private final RectF card = new RectF();
     private final RectF shaded = new RectF();
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint letter = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix place = new Matrix(), photo = new Matrix();
+    private final int glass; // 0 أزرق غامق ، 1 أسود ، 2 لون التطبيق
+    private LinearGradient body3, edge3;
+    private BitmapShader face;
+    private static final java.util.HashMap<String, Integer> HUES = new java.util.HashMap<String, Integer>();
     private Note note;
     private StaticLayout appLine, titleLine, textLines;
     private float progress = 0;
@@ -73,6 +80,7 @@ final class DropView extends View {
     DropView(Context c, Note n, Rect notch, int screenWidth, Runnable done) {
         super(c);
         this.done = done;
+        glass = Store.sp(c).getInt("drop_glass", 0);
         d = c.getResources().getDisplayMetrics().density;
         screen = screenWidth;
         if (notch != null) {
@@ -116,6 +124,63 @@ final class DropView extends View {
         appLine = line(n.app + " · الآن", small, w, 1);
         titleLine = line(n.title, bold, w, 1);
         textLines = line(n.text, body, w, 2);
+        face = n.picture == null ? null : new BitmapShader(n.picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        tint(n.pkg);
+    }
+
+    // تدرجات بمساحة 1×1 تُبنى مرة لكل إشعار ، ثم تُمدَّد على البطاقة بمصفوفة
+    private void tint(String pkg) {
+        int[] fillColors = {0xF2102448, 0xF20B1730, 0xF2081020};
+        int[] rimColors = {0xCCCFE0FF, 0x33FFFFFF, 0x22FFFFFF, 0x885B8FE0};
+        if (glass == 1) {
+            fillColors = new int[]{0xF6141519, 0xF6050506, 0xF60B0C0F};
+            rimColors = new int[]{0xB3E8EAF0, 0x26FFFFFF, 0x1AFFFFFF, 0x66A0A6B4};
+        } else if (glass == 2) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(appColor(pkg), hsv);
+            float s = Math.min(0.6f, hsv[1]);
+            fillColors = new int[]{
+                    Color.HSVToColor(0xF4, new float[]{hsv[0], s, 0.30f}),
+                    Color.HSVToColor(0xF4, new float[]{hsv[0], s, 0.19f}),
+                    Color.HSVToColor(0xF4, new float[]{hsv[0], s, 0.11f})};
+            rimColors[3] = Color.HSVToColor(0x88, new float[]{hsv[0], s * 0.7f, 0.85f});
+        }
+        body3 = new LinearGradient(0, 0, 1, 1, fillColors, null, Shader.TileMode.CLAMP);
+        edge3 = new LinearGradient(0, 0, 1, 1, rimColors, new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP);
+        fill.setShader(body3);
+        rim.setShader(edge3);
+        shaded.setEmpty();
+    }
+
+    // لون الأيقونة الغالب: متوسط مرجّح بالتشبع ، وللأيقونة الرمادية رمادي
+    private int appColor(String pkg) {
+        Integer known = HUES.get(pkg);
+        if (known != null) return known;
+        int result = 0xFF33363D;
+        try {
+            Drawable icon = getContext().getPackageManager().getApplicationIcon(pkg);
+            Bitmap small24 = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
+            icon.setBounds(0, 0, 24, 24);
+            icon.draw(new Canvas(small24));
+            float red = 0, green = 0, blue = 0, total = 0;
+            float[] hsv = new float[3];
+            for (int x = 0; x < 24; x++) {
+                for (int y = 0; y < 24; y++) {
+                    int px = small24.getPixel(x, y);
+                    if (Color.alpha(px) < 200) continue;
+                    Color.colorToHSV(px, hsv);
+                    float weight = hsv[1] * hsv[1] * hsv[2];
+                    if (weight < 0.08f) continue;
+                    red += Color.red(px) * weight;
+                    green += Color.green(px) * weight;
+                    blue += Color.blue(px) * weight;
+                    total += weight;
+                }
+            }
+            if (total > 1) result = Color.rgb((int) (red / total), (int) (green / total), (int) (blue / total));
+        } catch (Exception ignored) { } // تطبيق غير مرئي لنا: رمادي هادئ
+        HUES.put(pkg, result);
+        return result;
     }
 
     private StaticLayout line(String s, TextPaint p, int w, int max) {
@@ -263,22 +328,22 @@ final class DropView extends View {
         }
 
         // زجاج داكن
-        // لا نبني التدرجات من جديد إلا إذا تغيّرت أبعاد البطاقة
         if (!card.equals(shaded)) {
             shaded.set(card);
-            fill.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
-                    new int[]{0xF2525070, 0xF22A2440, 0xF24A3348}, null, Shader.TileMode.CLAMP));
-            rim.setShader(new LinearGradient(card.left, card.top, card.right, card.bottom,
-                    new int[]{0xCCE9E4FF, 0x33FFFFFF, 0x33FFFFFF, 0xAAFFC9A8},
-                    new float[]{0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+            place.setScale(card.width(), card.height());
+            place.postTranslate(card.left, card.top);
+            body3.setLocalMatrix(place);
+            edge3.setLocalMatrix(place);
         }
         fill.setShadowLayer(14 * d, 0, 6 * d, 0x66000000);
         c.drawPath(shape, fill);
-        // توهج سائل داخل الزجاج يتحرك مع الميلان
-        int gl = c.save();
-        c.clipPath(shape);
-        Liquid.draw(c, card.left, card.top, card.right, card.bottom, 0.6f, 0.6f);
-        c.restoreToCount(gl);
+        // في الأزرق فقط: توهج أزرق هادئ يتحرك مع الميلان
+        if (glass == 0) {
+            int gl = c.save();
+            c.clipPath(shape);
+            Liquid.calm(c, card.left, card.top, card.right, card.bottom, 0.55f, 0.6f);
+            c.restoreToCount(gl);
+        }
 
         // حافة لامعة
         c.drawPath(shape, rim);
@@ -303,21 +368,17 @@ final class DropView extends View {
         float px = card.left + 16 * d + r;
         float py = card.centerY();
         pic.setAlpha(alpha);
-        if (note.picture != null) {
-            Bitmap bm = note.picture;
-            BitmapShader bs = new BitmapShader(bm, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            Matrix m = new Matrix();
-            m.setScale(2 * r / bm.getWidth(), 2 * r / bm.getHeight());
-            m.postTranslate(px - r, py - r);
-            bs.setLocalMatrix(m);
-            pic.setShader(bs);
+        if (face != null) {
+            photo.setScale(2 * r / note.picture.getWidth(), 2 * r / note.picture.getHeight());
+            photo.postTranslate(px - r, py - r);
+            face.setLocalMatrix(photo);
+            pic.setShader(face);
             c.drawCircle(px, py, r, pic);
         } else {
             pic.setShader(null);
-            pic.setColor(0xFF5B6CFF);
+            pic.setColor(0xFF2F66D0);
             pic.setAlpha(alpha);
             c.drawCircle(px, py, r, pic);
-            Paint letter = new Paint(Paint.ANTI_ALIAS_FLAG);
             letter.setColor(Color.WHITE);
             letter.setAlpha(alpha);
             letter.setTextSize(24 * d);

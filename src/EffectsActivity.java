@@ -344,19 +344,20 @@ public class EffectsActivity extends Activity {
         if (DropService.instance != null) DropService.instance.watchBluetooth();
     }
 
-    private final ImageView[] cards = new ImageView[3];
+    private final ImageView[] cards = new ImageView[5];
+    // ترتيب العرض: لوحة سامسونج في الأخير. القيمة المحفوظة 2 تبقى كما كانت
+    private static final int[] PANELS = {0, 1, VolumeSkin.CRYSTAL, VolumeSkin.EDGE, 2};
 
     // اختيار لوحة الصوت بالصور فقط
     private void pickPanel() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
         row.setPadding(0, dp(20), 0, 0);
-        for (int i = 0; i < 3; i++) {
-            final int mode = i;
+        for (int i = 0; i < PANELS.length; i++) {
+            final int mode = PANELS[i];
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.FIT_XY);
-            iv.setImageBitmap(preview(i));
+            iv.setImageBitmap(preview(mode));
             cards[i] = iv;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(104), dp(300));
             lp.leftMargin = dp(5);
@@ -374,18 +375,21 @@ public class EffectsActivity extends Activity {
                 }
             });
         }
-        box.addView(row);
+        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.addView(row);
+        box.addView(scroll);
         frames();
     }
 
     private void frames() {
         int cur = prefs.getInt("vp_mode", 0);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < PANELS.length; i++) {
             GradientDrawable g = new GradientDrawable();
             g.setCornerRadius(dp(24));
-            g.setStroke(dp(i == cur ? 3 : 1), i == cur ? 0xFFFFFFFF : 0x44FFFFFF);
+            g.setStroke(dp(PANELS[i] == cur ? 3 : 1), PANELS[i] == cur ? 0xFFFFFFFF : 0x44FFFFFF);
             cards[i].setBackground(g);
-            cards[i].setAlpha(i == cur ? 1f : 0.62f);
+            cards[i].setAlpha(PANELS[i] == cur ? 1f : 0.62f);
         }
     }
 
@@ -441,7 +445,7 @@ public class EffectsActivity extends Activity {
         box.addView(label);
         SeekBar bar = new SeekBar(this);
         bar.setMax(80);
-        int saved = prefs.getInt("vol_y", 50);
+        int saved = prefs.getInt("vol_y", VolumeView.defaultY(prefs.getInt("vp_mode", 0)));
         bar.setProgress(saved - 10);
         label.setText("مكان اللوحة والتأثير: " + saved + "%");
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

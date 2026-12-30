@@ -63,6 +63,15 @@ public class NotifActivity extends Activity {
             }
         });
 
+        box.addView(Ui.text(this, "لون زجاج القطرة", 14, 0x99FFFFFF, false), Ui.lp(this, 18));
+        box.addView(new LiquidChips(this, new String[]{"أزرق غامق", "أسود", "لون التطبيق"},
+                Store.sp(this).getInt("drop_glass", 0), new Ui.Choose() {
+                    @Override
+                    public void on(int k) {
+                        Store.sp(NotifActivity.this).edit().putInt("drop_glass", k).apply();
+                    }
+                }), Ui.lp(this, 8));
+
         LinearLayout perms = Design.card(this, box, 14);
         perm(perms, "الرسم حول الكاميرا", access, new Runnable() {
             @Override

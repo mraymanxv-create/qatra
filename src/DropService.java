@@ -72,6 +72,7 @@ public class DropService extends AccessibilityService {
                 }, 350);
             } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
                 if (glassBar != null) glassBar.stop();
+                removePanel();
                 main.postDelayed(new Runnable() {
                     @Override
                     public void run() {
@@ -81,6 +82,9 @@ public class DropService extends AccessibilityService {
                 }, 250);
             } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 if (glassBar != null) glassBar.stop();
+                remove();
+                removePanel();
+                removeEdge();
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                 // المؤقت لا يتقدم والهاتف نائم ، فنتأكد من انتهاء الهدوء عند إضاءة الشاشة
                 if (quiet) applyPause();
@@ -374,16 +378,17 @@ public class DropService extends AccessibilityService {
             if (panel == null) {
                 float d = getResources().getDisplayMetrics().density;
                 WindowManager wm = getSystemService(WindowManager.class);
-                int h = (int) (VolumeView.H * d);
+                int mode = prefs().getInt("vp_mode", 0);
+                int h = (int) (VolumeView.heightDp(mode) * d);
                 int screenHeight = wm.getMaximumWindowMetrics().getBounds().height();
-                int y = Math.max(0, (int) (screenHeight * prefs().getInt("vol_y", 50) / 100f - h / 2f));
-                panel = new VolumeView(this, Math.min(1, prefs().getInt("vp_mode", 0)), new Runnable() {
+                int y = Math.max(0, (int) (screenHeight * prefs().getInt("vol_y", VolumeView.defaultY(mode)) / 100f - h / 2f));
+                panel = new VolumeView(this, mode, new Runnable() {
                     @Override
                     public void run() {
                         removePanel();
                     }
                 });
-                if (!addAt(wm, panel, (int) (VolumeView.W * d), h, Gravity.TOP | Gravity.RIGHT, y, 0)) {
+                if (!addAt(wm, panel, (int) (VolumeView.widthDp(mode) * d), h, Gravity.TOP | Gravity.RIGHT, y, 0)) {
                     panel = null;
                     return;
                 }
@@ -815,7 +820,7 @@ public class DropService extends AccessibilityService {
                 });
                 int h = (int) (EdgeView.H * d);
                 int screenHeight = wm.getMaximumWindowMetrics().getBounds().height();
-                int y = Math.max(0, (int) (screenHeight * s.getInt("vol_y", 50) / 100f - h / 2f));
+                int y = Math.max(0, (int) (screenHeight * s.getInt("vol_y", VolumeView.defaultY(s.getInt("vp_mode", 0))) / 100f - h / 2f));
                 if (!addAt(wm, edge, (int) (EdgeView.W * d), h, Gravity.TOP | Gravity.RIGHT, y,
                         WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) {
                     edge = null;
