@@ -42,6 +42,20 @@ final class NowBar {
         long target, end; // target: نهاية العدّ ، end: متى تختفي
         int progress, max; // max = 0 يعني بلا شريط
         boolean alert, snooze;
+        String head, line; // صيغة قصيرة للنمط المخصّص (null = العنوان والنص كما هما)
+
+        String head() {
+            return head != null ? head : brief(title);
+        }
+
+        String line() {
+            return line != null ? line : text;
+        }
+    }
+
+    // «اللغة الإنجليزية» ← «الإنجليزية» حتى لا يُقص في الكبسولة الصغيرة
+    private static String brief(String name) {
+        return name.startsWith("اللغة ") ? name.substring(6) : name;
     }
 
     private static final BroadcastReceiver TICK = new BroadcastReceiver() {
@@ -105,6 +119,7 @@ final class NowBar {
             k.key = snoozed;
             k.title = sp.getString("now_snooze_title", "");
             k.text = "تذكيرك المؤجل";
+            k.line = "تذكير مؤجل";
             k.end = until + AFTER * MINUTE;
             k.alert = true;
             k.snooze = true;
@@ -160,6 +175,7 @@ final class NowBar {
             k.key = date + "|" + s + "|" + names.get(soon);
             k.title = names.get(soon);
             k.text = "تبدأ بعد " + (s - minute) + " د · " + Store.hm(s);
+            k.line = "بعد " + (s - minute) + " د · " + Store.hm(s);
             k.target = zero + s * MINUTE;
             k.end = zero + (e > s ? e : s + AFTER) * MINUTE;
             k.max = WINDOW;
@@ -181,6 +197,7 @@ final class NowBar {
                 }
                 k.text = "تنتهي بعد " + (e - minute) + " د"
                         + (next < 0 ? "" : " · ثم " + names.get(next) + " " + Store.hm(times.get(next)[0]));
+                k.line = "تنتهي بعد " + (e - minute) + " د";
                 k.target = k.end;
                 k.max = e - s;
                 k.progress = minute - s;
@@ -205,6 +222,9 @@ final class NowBar {
         k.title = "لديك اليوم " + (count == 1 ? "حصة واحدة" : count == 2 ? "حصتان"
                 : count <= 10 ? count + " حصص" : count + " حصة");
         k.text = "أولها " + Store.hm(first) + " · " + name;
+        k.head = (count == 1 ? "حصة واحدة" : count == 2 ? "حصتان"
+                : count <= 10 ? count + " حصص" : count + " حصة") + " اليوم";
+        k.line = Store.hm(first) + " · " + brief(name);
         k.end = end;
         return k;
     }
@@ -228,11 +248,13 @@ final class NowBar {
                 k.max = WINDOW;
                 if (kind == 0) {
                     k.text = "تبدأ بعد 25 د (تجربة)";
+                    k.line = "بعد 25 د (تجربة)";
                     k.target = now + 25 * MINUTE;
                     k.progress = 35;
                     k.snooze = true;
                 } else {
                     k.text = "تنتهي بعد 40 د (تجربة)";
+                    k.line = "بعد 40 د (تجربة)";
                     k.target = now + 40 * MINUTE;
                     k.progress = 20;
                 }
@@ -295,7 +317,7 @@ final class NowBar {
                 return;
             } catch (Throwable t) {
                 // رفض الهاتف المفاتيح الإضافية: نعود للإشعار القياسي
-                DropService.lastError = "Now Bar الداكن: " + t;
+                DropService.lastError = "Now Bar المخصّص: " + t;
             }
         }
         post(c, nm, k, false);
@@ -306,9 +328,7 @@ final class NowBar {
         android.content.res.Resources res = c.getResources();
         String pkg = c.getPackageName();
         RemoteViews v = new RemoteViews(pkg, res.getIdentifier("now_bar", "layout", pkg));
-        v.setImageViewBitmap(res.getIdentifier("now_icon", "id", pkg), ring());
-        v.setTextViewText(res.getIdentifier("now_title", "id", pkg), k.title);
-        v.setTextViewText(res.getIdentifier("now_text", "id", pkg), k.text);
+        v.setTextViewText(res.getIdentifier("now_title", "id", pkg), k.head());
         int clock = res.getIdentifier("now_clock", "id", pkg);
         if (k.target > now) {
             v.setChronometer(clock, SystemClock.elapsedRealtime() + (k.target - now), null, true);
@@ -323,9 +343,10 @@ final class NowBar {
         b.putInt(head + "chronometerRemoteViewPosition", 1);
         b.putString(head + "chronometerRemoteViewTag", "flux_now_rv");
         b.putInt(head + "nowbarChronometerPosition", 1);
-        b.putString(head + "nowbarPrimaryInfo", k.title);
-        b.putString(head + "nowbarSecondaryInfo", k.text);
-        b.putInt(head + "chipBgColor", 0xFF0B1730);
+        // السطر الثاني عند سامسونج وحدها: الواجهة المخصّصة لا تعرضه فلا يتكرر
+        b.putString(head + "nowbarPrimaryInfo", k.head());
+        b.putString(head + "nowbarSecondaryInfo", k.line());
+        b.putInt(head + "chipBgColor", 0xFF0B1224);
         return b;
     }
 
@@ -342,12 +363,11 @@ final class NowBar {
         Bundle live = new Bundle();
         live.putBoolean("android.requestPromotedOngoing", true);
         Notification.Builder b = new Notification.Builder(c, channel)
-                .setSmallIcon(Icon.createWithBitmap(ring()))
-                .setLargeIcon(pearl(close))
-                .setContentTitle(k.title)
-                .setContentText(k.text)
+                .setSmallIcon(Icon.createWithBitmap(dark ? thinRing() : ring()))
+                .setContentTitle(dark ? k.head() : k.title)
+                .setContentText(dark ? k.line() : k.text)
                 .setContentIntent(open)
-                .setColor(0xFF0B1730)
+                .setColor(0xFF0B1224)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -357,6 +377,9 @@ final class NowBar {
                 .setChronometerCountDown(true)
                 .setTimeoutAfter(Math.max(MINUTE, k.end - now))
                 .addExtras(live);
+        if (!dark) b.setLargeIcon(pearl(close)); // النمط المخصّص بلا دائرة كبيرة تزاحم النص
+        // تجربة: Android لا يرقّي الإشعار الملوّن إلى Live Update ، لذلك هي مطفأة افتراضياً
+        if (Profile.samsung() && Store.sp(c).getBoolean("fx_now_color", false)) b.setColorized(true);
         if (k.max > 0) b.setProgress(k.max, Math.max(0, Math.min(k.max, k.progress)), false);
         b.addAction(new Notification.Action.Builder((Icon) null, "تم", action(c, "done", k.key, k.title)).build());
         if (k.snooze) {
@@ -375,6 +398,16 @@ final class NowBar {
         p.setStrokeWidth(12);
         p.setColor(0xFFFFFFFF);
         new Canvas(bmp).drawCircle(48, 48, 34, p);
+        return bmp;
+    }
+
+    private static Bitmap thinRing() {
+        Bitmap bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(7);
+        p.setColor(0xFFFFFFFF);
+        new Canvas(bmp).drawCircle(48, 48, 24, p);
         return bmp;
     }
 

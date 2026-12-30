@@ -212,26 +212,31 @@ public class EffectsActivity extends Activity {
         switchCard("fx_ring", "هالة اللوحة السريعة", "ضوء يدور حول كل زر عند سحب اللوحة");
         LinearLayout now = switchCard("fx_now", "Now Bar", "مواعيدي القادمة على شاشة القفل");
         if (Profile.samsung()) {
-            final Design.Toggle dark = new Design.Toggle(this);
-            dark.set(prefs.getBoolean("fx_now_dark", true));
-            LinearLayout row = Design.row(this, -1, 0, "الشكل الداكن (تجريبي)", "أطفئه إن ظهرت البطاقة بشكل خاطئ", dark);
-            now.addView(row);
-            row.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    Design.tap(v);
-                    boolean on = !prefs.getBoolean("fx_now_dark", true);
-                    prefs.edit().putBoolean("fx_now_dark", on).apply();
-                    dark.set(on);
-                    NowBar.update(EffectsActivity.this);
-                }
-            });
+            nowOption(now, "fx_now_dark", true, "النمط المخصّص النظيف", "أطفئه للمقارنة بالنمط القياسي");
+            nowOption(now, "fx_now_color", false, "تجربة تلوين الكبسولة", "قد تُخرج البطاقة من Now Bar");
         }
         if (Profile.student(this)) {
             now.addView(Design.pills(this, nowPill("قبل الحصة", 0), nowPill("أثناءها", 1), nowPill("ملخص الصباح", 2)), Ui.lp(this, 8));
         } else {
             now.addView(nowPill("تجربة", 0), Ui.lp(this, 8));
         }
+    }
+
+    private void nowOption(LinearLayout card, final String key, final boolean def, String title, String sub) {
+        final Design.Toggle t = new Design.Toggle(this);
+        t.set(prefs.getBoolean(key, def));
+        LinearLayout row = Design.row(this, -1, 0, title, sub, t);
+        card.addView(row);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Design.tap(v);
+                boolean on = !prefs.getBoolean(key, def);
+                prefs.edit().putBoolean(key, on).apply();
+                t.set(on);
+                NowBar.update(EffectsActivity.this);
+            }
+        });
     }
 
     private TextView nowPill(String label, final int kind) {
