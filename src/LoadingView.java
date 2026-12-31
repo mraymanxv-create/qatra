@@ -28,7 +28,7 @@ final class LoadingView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        c.drawColor(0xE606050F);
+        c.drawColor(0xF003050D);
         float t = (SystemClock.uptimeMillis() - t0) / 1000f;
         float cx = getWidth() / 2f, cy = getHeight() * 0.42f;
         float R = Math.min(getWidth(), getHeight()) * 0.2f;

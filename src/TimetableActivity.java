@@ -143,6 +143,12 @@ public class TimetableActivity extends Activity {
         super.onBackPressed();
     }
 
+    private View part(String name) {
+        TextView t = Ui.text(this, name, 12, 0x88CFE0FF, false);
+        t.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+        return t;
+    }
+
     private void render() {
         alarmBtn.setText("⏰  أنشئ المنبهات قبل " + Store.lead(this) + " دقيقة");
         list.removeAllViews();
@@ -166,17 +172,31 @@ public class TimetableActivity extends Activity {
                     return Store.toMin(tt.optJSONObject(a).optString("s")) - Store.toMin(tt.optJSONObject(b).optString("s"));
                 }
             });
-            list.addView(Ui.text(this, Store.DAYS[dd], 18, 0xFF7CF7E0, true), Ui.lp(this, 16));
+            list.addView(Ui.text(this, Store.DAYS[dd], 18, 0xFFE8EEFF, true), Ui.lp(this, 18));
+            // عنوانا «صباحاً / مساءً» يظهران فقط إن كان في اليوم فترتان
+            boolean am = false, pm = false;
+            for (int k : idx) {
+                if (Store.toMin(tt.optJSONObject(k).optString("s")) < 13 * 60) am = true;
+                else pm = true;
+            }
+            boolean split = am && pm;
+            boolean evening = false;
+            if (split) list.addView(part("صباحاً"), Ui.lp(this, 6));
             for (final int k : idx) {
                 JSONObject o = tt.optJSONObject(k);
+                if (split && !evening && Store.toMin(o.optString("s")) >= 13 * 60) {
+                    evening = true;
+                    list.addView(part("مساءً"), Ui.lp(this, 16));
+                }
                 LinearLayout row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(Ui.dp(this, 14), Ui.dp(this, 11), Ui.dp(this, 14), Ui.dp(this, 11));
-                row.setBackground(Ui.glass(this, 0x22FFFFFF, 0x44FFFFFF, 16));
+                row.setPadding(Ui.dp(this, 20), Ui.dp(this, 14), Ui.dp(this, 20), Ui.dp(this, 14));
+                row.setBackground(new LiquidGlass.Backing(this, 0xB8142B58, 30));
+                LiquidGlass.press(row);
                 row.addView(Ui.text(this, o.optString("t"), 16, Color.WHITE, false), new LinearLayout.LayoutParams(0, -2, 1f));
                 String e = o.optString("e");
-                TextView tm = Ui.text(this, e.isEmpty() ? o.optString("s") : o.optString("s") + " – " + e, 15, 0xFFFFD27A, true);
+                TextView tm = Ui.text(this, e.isEmpty() ? o.optString("s") : o.optString("s") + " – " + e, 15, 0xFFE8CE96, true);
                 row.addView(tm);
                 row.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override
@@ -195,7 +215,7 @@ public class TimetableActivity extends Activity {
                         return true;
                     }
                 });
-                list.addView(row, Ui.lp(this, 6));
+                list.addView(row, Ui.lp(this, 8));
             }
         }
     }

@@ -159,7 +159,7 @@ public class GuideActivity extends Activity {
         mini.setTextColor(Color.WHITE);
         mini.setGravity(Gravity.CENTER);
         mini.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        mini.setBackgroundColor(0xFF150F3A);
+        mini.setBackgroundColor(LiquidBg.PAGE[1]);
         mini.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
         mini.setAutoSizeTextTypeUniformWithConfiguration(8, 18, 1, TypedValue.COMPLEX_UNIT_SP);
         setContentView(mini);

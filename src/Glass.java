@@ -106,6 +106,7 @@ public class Glass extends AppWidgetProvider {
                 if (now != lastPower) {
                     lastPower = now;
                     update(ctx.getApplicationContext(), BATTERY);
+                    MistWidget.refresh(ctx.getApplicationContext(), false);
                 }
             }
         };

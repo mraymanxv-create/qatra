@@ -21,7 +21,8 @@ final class OrbitView extends View {
     private static final String[] NAMES = {"الإشعارات", "التأثيرات", "الودجات", "الكائن", "الحركات"};
     private static final int N = 5;
     private static final float STEP = (float) (2 * Math.PI / N);
-    private static final int[] ARMS = {0xFF5CF2FF, 0xFFB28CFF, 0xFFFF6FC0};
+    private static final int[] ARMS = {0xFF9FC8FF, 0xFFE8EEFF, 0xFFE8CE96};
+    private static final int INK = 0xFFEAF2FF; // لون الرموز الأحادي
 
     private final float d;
     private final Pick pick;
@@ -38,8 +39,18 @@ final class OrbitView extends View {
     private int leader = 0;
     private Shader back, glow;
     private boolean running;
-    private final Shader pearl = new RadialGradient(-9, -12, 44, new int[]{0xFFFFFFFF, 0xFF9FE8FF, 0xFF3D7BFF},
-            new float[]{0f, 0.28f, 1f}, Shader.TileMode.CLAMP);
+    private int pressed = -1;
+    private final float[][] squeeze = new float[N][2]; // انضغاط القطرة: {المقدار، السرعة}
+    // ظلال القطرة مبنية مرة واحدة بنصف قطر 100 ثم تُكبَّر
+    private final Shader halo = new RadialGradient(0, 12, 128, new int[]{0x66000000, 0x33000000, 0x00000000},
+            new float[]{0.5f, 0.8f, 1f}, Shader.TileMode.CLAMP);
+    private final Shader body = new RadialGradient(-18, -30, 150, new int[]{0x552F5FB0, 0x8812285A, 0xCC050C22},
+            new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+    private final Shader caustic = new RadialGradient(0, 78, 78, 0x669CC4FF, 0x009CC4FF, Shader.TileMode.CLAMP);
+    private final Shader shine = new LinearGradient(0, -86, 0, -30, 0x99FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
+    private final Shader rim = new LinearGradient(-70, -100, 70, 100,
+            new int[]{0xE6E8F2FF, 0x22BFD8FF, 0x10BFD8FF, 0x99BFD8FF}, new float[]{0f, 0.35f, 0.65f, 1f},
+            Shader.TileMode.CLAMP);
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -92,9 +103,8 @@ final class OrbitView extends View {
         cy = h * 0.52f;
         ring = Math.min(w * 0.34f, h * 0.26f);
         bubble = ring * 0.3f;
-        back = new LinearGradient(0, 0, w, h, new int[]{0xFF3A1B7A, 0xFF150F3A, 0xFF06050F},
-                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
-        glow = new RadialGradient(cx, cy, ring * 0.95f, 0x807A4DFF, 0x007A4DFF, Shader.TileMode.CLAMP);
+        back = new LinearGradient(0, 0, w, h, LiquidBg.PAGE, null, Shader.TileMode.CLAMP);
+        glow = new RadialGradient(cx, cy, ring * 0.95f, 0x50336AC4, 0x00336AC4, Shader.TileMode.CLAMP);
     }
 
     private void step() {
@@ -117,6 +127,7 @@ final class OrbitView extends View {
             dist = Math.min(dist, N - dist);
             float k = 0.36f - 0.07f * dist;
             ang[i] += (target - ang[i]) * k;
+            LiquidGlass.spring(squeeze[i], i == pressed ? 1f : 0f, 0.016f);
         }
     }
 
@@ -135,10 +146,12 @@ final class OrbitView extends View {
         if (back == null) return;
         int w = getWidth(), h = getHeight();
         p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFFFFF);
         p.setShader(back);
         c.drawRect(0, 0, w, h, p);
         Tilt.smooth();
-        Liquid.draw(c, 0, 0, w, h, 0.55f, 0.5f);
+        Liquid.calm(c, 0, 0, w, h, 0.6f, 0.5f);
+        p.setColor(0xFFFFFFFF);
         p.setShader(glow);
         c.drawCircle(cx, cy, ring * 0.95f, p);
         p.setShader(null);
@@ -179,109 +192,119 @@ final class OrbitView extends View {
         text(c, "اسحب لتدوّر الأيقونات • اضغط لتفتح", w / 2f, h - 64 * d, 14, 0x80FFFFFF, false);
     }
 
-    private void drawItem(Canvas c, int i, float x, float y, float r, float near) {
-        float k = r / 46f;
-        p.setPathEffect(null);
+    // قطرة ماء: ظل ، جسم أزرق شبه شفاف ، ضوء منعكس في القاع ، لمعة علوية وحافة رقيقة
+    private void drop(Canvas c, float x, float y, float r, boolean top, float press) {
+        c.save();
+        c.translate(x, y);
+        c.scale(r / 100f * (1 + 0.04f * press), r / 100f * (1 - 0.07f * press));
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0x2EFFFFFF);
-        c.drawCircle(x, y, r, p);
+        p.setColor(0xFFFFFFFF);
+        p.setShader(halo);
+        c.drawCircle(0, 12, 128, p);
+        p.setShader(body);
+        c.drawCircle(0, 0, 100, p);
+        p.setShader(caustic);
+        c.drawCircle(0, 0, 97, p);
+        p.setShader(shine);
+        box.set(-58, -88, 58, -34);
+        c.drawOval(box, p);
+        p.setShader(rim);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth((near > 0.92f ? 3.5f : 1.5f) * d);
-        p.setColor(near > 0.92f ? 0xFF9B7BFF : (i == 0 ? 0xAAB28CFF : 0x55FFFFFF));
-        c.drawCircle(x, y, r, p);
+        p.setStrokeWidth(top ? 4.5f : 3f);
+        c.drawCircle(0, 0, 98.5f, p);
+        p.setShader(null);
         p.setStyle(Paint.Style.FILL);
-        if (i == 0) notif(c, x, y, k);
-        else if (i == 1) effects(c, x, y, k);
-        else if (i == 2) widgets(c, x, y, k);
-        else if (i == 3) creature(c, x, y, k);
-        else motion(c, x, y, k);
+        p.setColor(0xCCFFFFFF);
+        c.drawCircle(-52, -50, 6, p);
+        c.restore();
+    }
+
+    private void drawItem(Canvas c, int i, float x, float y, float r, float near) {
+        float press = squeeze[i][0];
+        p.setPathEffect(null);
+        drop(c, x, y, r, near > 0.92f, press);
+        c.save();
+        c.translate(x, y);
+        float k = r / 46f * (1 - 0.06f * press);
+        c.scale(k, k);
+        p.setShader(null);
+        p.setColor(INK);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(3f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        if (i == 0) notif(c);
+        else if (i == 1) effects(c);
+        else if (i == 2) widgets(c);
+        else if (i == 3) creature(c);
+        else motion(c);
+        p.setStrokeCap(Paint.Cap.BUTT);
+        p.setStyle(Paint.Style.FILL);
+        c.restore();
         int alpha = (int) (255 * (0.55f + 0.45f * near));
         text(c, NAMES[i], x, y + r + 22 * d, 15, (alpha << 24) | 0x00FFFFFF, near > 0.92f);
     }
 
-    private void round(Canvas c, float l, float t, float r, float b, float rad, int color) {
-        box.set(l, t, r, b);
-        p.setColor(color);
-        c.drawRoundRect(box, rad, rad, p);
+    // الرموز مرسومة حول (0,0) داخل دائرة نصف قطرها 46
+    private void notif(Canvas c) {
+        path.reset();
+        path.moveTo(-18, 10);
+        path.lineTo(-13, 5);
+        path.lineTo(-13, -4);
+        path.cubicTo(-13, -23, 13, -23, 13, -4);
+        path.lineTo(13, 5);
+        path.lineTo(18, 10);
+        path.close();
+        c.drawPath(path, p);
+        c.drawLine(-5, 17, 5, 17, p);
+        c.drawLine(0, -18, 0, -21, p);
     }
 
-    private void notif(Canvas c, float x, float y, float k) {
-        round(c, x - 26 * k, y - 2 * k, x + 26 * k, y + 24 * k, 11 * k, 0xFFEDE8FF);
-        round(c, x - 6 * k, y - 12 * k, x + 6 * k, y + 2 * k, 3 * k, 0xFFEDE8FF);
-        p.setColor(0xFFEDE8FF);
-        c.drawCircle(x, y - 17 * k, 12 * k, p);
-        p.setColor(0xFF0A0814);
-        c.drawCircle(x, y - 17 * k, 7.5f * k, p);
-        p.setColor(0xFF8FA2FF);
-        c.drawCircle(x + 2.5f * k, y - 19.5f * k, 2 * k, p);
-        p.setColor(0xFF7B4DFF);
-        c.drawCircle(x - 15 * k, y + 11 * k, 5.5f * k, p);
-        round(c, x - 7 * k, y + 5 * k, x + 19 * k, y + 10 * k, 2.5f * k, 0xFF4A3C9E);
-        round(c, x - 7 * k, y + 13 * k, x + 11 * k, y + 17.5f * k, 2.2f * k, 0xFF8478C8);
-    }
-
-    private void star(Canvas c, float x, float y, float r, int color) {
-        float q = r * 0.28f;
+    private void star(Canvas c, float x, float y, float r) {
+        float q = r * 0.2f;
         path.reset();
         path.moveTo(x, y - r);
-        path.cubicTo(x + q, y - q, x + q, y - q, x + r, y);
-        path.cubicTo(x + q, y + q, x + q, y + q, x, y + r);
-        path.cubicTo(x - q, y + q, x - q, y + q, x - r, y);
-        path.cubicTo(x - q, y - q, x - q, y - q, x, y - r);
+        path.quadTo(x + q, y - q, x + r, y);
+        path.quadTo(x + q, y + q, x, y + r);
+        path.quadTo(x - q, y + q, x - r, y);
+        path.quadTo(x - q, y - q, x, y - r);
         path.close();
-        p.setColor(color);
         c.drawPath(path, p);
     }
 
-    private void effects(Canvas c, float x, float y, float k) {
-        star(c, x - 4 * k, y + 4 * k, 26 * k, 0xFFEDE8FF);
-        star(c, x + 20 * k, y - 22 * k, 11 * k, 0xFFFFD6F1);
-        star(c, x + 24 * k, y + 22 * k, 7 * k, 0xFF7CF7E0);
-    }
-
-    private void widgets(Canvas c, float x, float y, float k) {
-        round(c, x - 28 * k, y - 28 * k, x - 4 * k, y - 4 * k, 8 * k, 0xFF7CF7E0);
-        round(c, x + 4 * k, y - 28 * k, x + 28 * k, y - 4 * k, 8 * k, 0xDDFFFFFF);
-        round(c, x - 28 * k, y + 4 * k, x - 4 * k, y + 28 * k, 8 * k, 0xDDFFFFFF);
-        p.setColor(0xFFFF8AD8);
-        c.drawCircle(x + 16 * k, y + 16 * k, 12 * k, p);
-    }
-
-    private void creature(Canvas c, float x, float y, float k) {
+    private void effects(Canvas c) {
+        star(c, -4, 3, 19);
         p.setStyle(Paint.Style.FILL);
-        c.save();
-        c.translate(x, y);
-        c.scale(k, k);
-        p.setShader(pearl);
-        c.drawCircle(0, 0, 28, p);
-        p.setShader(null);
-        c.restore();
-        p.setColor(0xFF2A2350);
-        c.drawCircle(x - 9 * k, y - 1 * k, 3.6f * k, p);
-        c.drawCircle(x + 9 * k, y - 1 * k, 3.6f * k, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(2.6f * k);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        box.set(x - 8 * k, y + 3 * k, x + 8 * k, y + 15 * k);
-        c.drawArc(box, 20, 140, false, p);
-        p.setStyle(Paint.Style.FILL);
+        star(c, 13, -13, 8);
     }
 
-    private void motion(Canvas c, float x, float y, float k) {
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        int[] col = {0xFFE8CE96, 0xFFFFFFFF, 0xFFE8CE96};
+    private void widgets(Canvas c) {
+        box.set(-18, -18, -3, -3);
+        c.drawRoundRect(box, 5, 5, p);
+        box.set(3, -18, 18, -3);
+        c.drawRoundRect(box, 5, 5, p);
+        box.set(-18, 3, -3, 18);
+        c.drawRoundRect(box, 5, 5, p);
+        c.drawCircle(10.5f, 10.5f, 7.5f, p);
+    }
+
+    private void creature(Canvas c) {
+        c.drawCircle(0, 0, 20, p);
+        box.set(-8, -2, 8, 11);
+        c.drawArc(box, 25, 130, false, p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(-7, -5, 2.8f, p);
+        c.drawCircle(7, -5, 2.8f, p);
+    }
+
+    private void motion(Canvas c) {
         for (int i = 0; i < 3; i++) {
-            float r = (27 - i * 9) * k;
-            p.setStrokeWidth(5 * k);
-            p.setColor(col[i]);
-            box.set(x - r, y - r, x + r, y + r);
+            float r = 20 - i * 6.5f;
+            box.set(-r, -r, r, r);
             c.drawArc(box, spin * 90 * (i + 1) + i * 110, 250, false, p);
         }
-        p.setStrokeCap(Paint.Cap.BUTT);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFFFFFFF);
-        c.drawCircle(x, y, 4 * k, p);
+        c.drawCircle(0, 0, 2.5f, p);
     }
 
     private int hit(float x, float y) {
@@ -311,6 +334,7 @@ final class OrbitView extends View {
                         leader = i;
                     }
                 }
+                pressed = hit(x, y);
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
@@ -320,11 +344,15 @@ final class OrbitView extends View {
                 target += da;
                 vel = vel * 0.5f + da * 0.5f;
                 lastAngle = a;
-                if (Math.hypot(x - downX, y - downY) > 12 * d) moved = true;
+                if (Math.hypot(x - downX, y - downY) > 12 * d) {
+                    moved = true;
+                    pressed = -1;
+                }
                 return true;
             }
             case MotionEvent.ACTION_UP: {
                 dragging = false;
+                pressed = -1;
                 if (!moved) {
                     int index = hit(x, y);
                     if (index >= 0) {
@@ -336,6 +364,7 @@ final class OrbitView extends View {
             }
             case MotionEvent.ACTION_CANCEL:
                 dragging = false;
+                pressed = -1;
                 return true;
         }
         return true;

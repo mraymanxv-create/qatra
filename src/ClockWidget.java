@@ -52,6 +52,7 @@ public class ClockWidget extends AppWidgetProvider {
         Glass.updateAll(c);
         SearchWidget.updateAll(c);
         BallWidget.updateAll(c);
+        MistWidget.refresh(c, false);
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);
             int[] ids = m.getAppWidgetIds(new ComponentName(c, ClockWidget.class));

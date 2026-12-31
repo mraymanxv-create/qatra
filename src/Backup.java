@@ -102,6 +102,7 @@ final class Backup {
         boolean ok = e.commit();
         try {
             ClockWidget.updateAll(a);
+            MistWidget.refresh(a, true);
             NowBar.update(a);
             if (DropService.instance != null) {
                 DropService.instance.resetDock();

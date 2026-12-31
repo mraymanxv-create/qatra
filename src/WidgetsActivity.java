@@ -15,6 +15,42 @@ import android.widget.Toast;
 public class WidgetsActivity extends Activity {
     private ImageView prev, prev2;
     private ImageView[] glass;
+    private ImageView[] mist;
+
+    private void paintMist() {
+        for (int i = 0; i < mist.length; i++) mist[i].setImageBitmap(MistArt.preview(this, i));
+    }
+
+    // بطاقة الودجات الضبابية: كل واحدة في صف ، والضغط يضيفها
+    private void mistCard(LinearLayout box) {
+        LinearLayout card = Design.card(this, box, 14);
+        card.addView(Ui.text(this, "الودجات الضبابية", 17, 0xFFFFFFFF, true), Ui.lp(this, 4));
+        mist = new ImageView[MistWidget.TYPES.length];
+        for (int i = 0; i < mist.length; i++) {
+            final int type = i;
+            mist[i] = new ImageView(this);
+            mist[i].setAdjustViewBounds(true);
+            mist[i].setMaxHeight(Ui.dp(this, 200));
+            mist[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Design.tap(v);
+                    pin(MistWidget.TYPES[type]);
+                }
+            });
+            card.addView(mist[i], Ui.lp(this, 10));
+            TextView name = Ui.text(this, MistWidget.NAMES[i], 13, 0xCCFFFFFF, false);
+            name.setGravity(Gravity.CENTER);
+            card.addView(name);
+        }
+        card.addView(Design.pill(this, "تخصيص الودجات الضبابية", new Runnable() {
+            @Override
+            public void run() {
+                open(MistSettings.class);
+            }
+        }), Ui.lp(this, 12));
+        paintMist();
+    }
 
     private void paintGlass() {
         for (int i = 0; i < glass.length; i++) glass[i].setImageBitmap(GlassArt.render(this, i, true));
@@ -40,6 +76,7 @@ public class WidgetsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (glass != null) paintGlass();
+        if (mist != null) paintMist();
         if (prev != null) prev.setImageBitmap(ClockArt.render(this, 720, 340));
         if (prev2 != null) prev2.setImageBitmap(SearchArt.render(this, 720, 130));
     }
@@ -99,6 +136,8 @@ public class WidgetsActivity extends Activity {
                 pin(SearchWidget.class);
             }
         }), Ui.lp(this, 10));
+
+        mistCard(box);
 
         LinearLayout info = Design.card(this, box, 14);
         info.addView(Ui.text(this, "تتحدث الساعة كل دقيقة والشاشة مضاءة ما دامت خدمة FLUX (إمكانية الوصول) شغّالة.",

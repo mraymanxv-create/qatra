@@ -91,7 +91,7 @@ final class Ui {
         scroll.setFitsSystemWindows(true);
         scroll.addView(box);
         FrameLayout root = new FrameLayout(a);
-        root.addView(new LiquidBg(a, new int[]{0xFF0F2050, 0xFF08102A, 0xFF03050D}));
+        root.addView(new LiquidBg(a, LiquidBg.PAGE));
         root.addView(scroll);
         return root;
     }

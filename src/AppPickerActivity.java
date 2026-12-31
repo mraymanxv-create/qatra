@@ -52,7 +52,7 @@ public class AppPickerActivity extends Activity {
         sv.setFitsSystemWindows(true);
         sv.addView(box);
         FrameLayout root = new FrameLayout(this);
-        root.addView(new LiquidBg(this, new int[]{0xFF2A1B6A, 0xFF120E33, 0xFF06050F}));
+        root.addView(new LiquidBg(this, LiquidBg.PAGE));
         root.addView(sv);
         setContentView(root);
     }

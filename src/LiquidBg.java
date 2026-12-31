@@ -9,6 +9,9 @@ import android.view.View;
 
 // خلفية الصفحات: تدرّج داكن + توهج سائل يتحرك مع الميلان
 final class LiquidBg extends View {
+    // خلفية FLUX الموحدة لكل الشاشات: أزرق عميق ينتهي بسواد OLED
+    static final int[] PAGE = {0xFF0F2050, 0xFF08102A, 0xFF03050D};
+
     private final Paint back = new Paint();
     private final int[] cols;
     private boolean running;

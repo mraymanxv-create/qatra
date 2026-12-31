@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
         final FrameLayout o = new FrameLayout(this);
         o.setClickable(true);
         o.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        o.addView(new LiquidBg(this, new int[]{0xFF2A1B6A, 0xFF120E33, 0xFF06050F}));
+        o.addView(new LiquidBg(this, LiquidBg.PAGE));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
