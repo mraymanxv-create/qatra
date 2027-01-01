@@ -47,7 +47,9 @@ public class Listener extends NotificationListenerService {
                 if (kind.equals(Notification.CATEGORY_CALL) || kind.equals(Notification.CATEGORY_TRANSPORT)
                         || kind.equals(Notification.CATEGORY_NAVIGATION) || kind.equals(Notification.CATEGORY_PROGRESS)
                         || kind.equals(Notification.CATEGORY_STOPWATCH) || kind.equals(Notification.CATEGORY_ALARM)
-                        || n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
+                        // عدّاد الوقت وحده لا يكفي إن كان إشعار خدمة خلفية (VPN ومثيلاتها)
+                        || (n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
+                                && !kind.equals(Notification.CATEGORY_SERVICE) && !kind.equals(Notification.CATEGORY_STATUS))
                         || n.extras.getBoolean("android.requestPromotedOngoing")
                         || n.extras.containsKey("android.ongoingActivityNoti.style")) return true;
             }

@@ -4,163 +4,201 @@ import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+// مكتبة الودجات: تبويبا «الودجات» و«الثيمات» مع فلتر الفئات
 public class WidgetsActivity extends Activity {
-    private ImageView prev, prev2;
-    private ImageView[] glass;
-    private ImageView[] mist;
+    private static final int CLOCK = 1, DATE = 2, PROGRESS = 3, SCHEDULE = 4, SYSTEM = 5, TOUCH = 6;
+    // فئة كل ودجت ضبابي ومقاسه ، بترتيب MistWidget
+    private static final int[] MIST_CAT = {PROGRESS, DATE, CLOCK, CLOCK, DATE, PROGRESS,
+            DATE, PROGRESS, PROGRESS, SCHEDULE, SYSTEM, TOUCH};
+    private static final String[] MIST_SIZE = {"4×2", "2×2", "2×4", "4×1", "2×2", "2×2",
+            "4×2 · 2×2", "4×2", "2×2 · 4×2", "4×2", "2×2 · 4×1", "4×2 · 2×2"};
+    private static final int[] GLASS_CAT = {CLOCK, CLOCK, SCHEDULE, SYSTEM, TOUCH, DATE};
 
-    private void paintMist() {
-        for (int i = 0; i < mist.length; i++) mist[i].setImageBitmap(MistArt.preview(this, i));
-    }
+    private int tab, cat;
+    private LinearLayout box, body;
 
-    // بطاقة الودجات الضبابية: كل واحدة في صف ، والضغط يضيفها
-    private void mistCard(LinearLayout box) {
-        LinearLayout card = Design.card(this, box, 14);
-        card.addView(Ui.text(this, "الودجات الضبابية", 17, 0xFFFFFFFF, true), Ui.lp(this, 4));
-        mist = new ImageView[MistWidget.TYPES.length];
-        for (int i = 0; i < mist.length; i++) {
-            final int type = i;
-            mist[i] = new ImageView(this);
-            mist[i].setAdjustViewBounds(true);
-            mist[i].setMaxHeight(Ui.dp(this, 200));
-            mist[i].setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    Design.tap(v);
-                    pin(MistWidget.TYPES[type]);
-                }
-            });
-            card.addView(mist[i], Ui.lp(this, 10));
-            TextView name = Ui.text(this, MistWidget.NAMES[i], 13, 0xCCFFFFFF, false);
-            name.setGravity(Gravity.CENTER);
-            card.addView(name);
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        if (saved != null) {
+            tab = saved.getInt("tab");
+            cat = saved.getInt("cat");
         }
-        card.addView(Design.pill(this, "تخصيص الودجات الضبابية", new Runnable() {
+        box = Design.page(this, "الودجات", "عاين ثم عدّل أو أضف");
+        box.addView(Ui.chips(this, new String[]{"الودجات", "الثيمات"}, tab, new Ui.Choose() {
             @Override
-            public void run() {
-                open(MistSettings.class);
+            public void on(int index) {
+                tab = index;
+                fill();
             }
-        }), Ui.lp(this, 12));
-        paintMist();
-    }
-
-    private void paintGlass() {
-        for (int i = 0; i < glass.length; i++) glass[i].setImageBitmap(GlassArt.render(this, i, true));
-    }
-
-    // ضغطة على البلاطة تضيفها ؛ والطقس يسأل عن الموقع أولاً
-    private void add(int type) {
-        if (type == Glass.WEATHER && WeatherData.read(this).place.length() == 0) {
-            startActivity(new android.content.Intent(this, PlaceActivity.class));
-            return;
-        }
-        if (type == Glass.MUSIC && !MusicData.allowed(this)) {
-            Toast.makeText(this, "بعد الإضافة اضغط على الويدجت لتفعيل قراءة الإشعارات", Toast.LENGTH_LONG).show();
-        }
-        try {
-            AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, Glass.TYPES[type]), null, null);
-        } catch (Throwable t) {
-            Toast.makeText(this, "اضغط مطولاً على الشاشة الرئيسية ← الأدوات ← FLUX", Toast.LENGTH_LONG).show();
-        }
+        }), Ui.lp(this, 18));
+        body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        box.addView(body);
+        Design.show(this, box);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (glass != null) paintGlass();
-        if (mist != null) paintMist();
-        if (prev != null) prev.setImageBitmap(ClockArt.render(this, 720, 340));
-        if (prev2 != null) prev2.setImageBitmap(SearchArt.render(this, 720, 130));
+        fill(); // الإعدادات قد تكون تغيّرت في الاستوديو
     }
 
     @Override
-    protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
-        LinearLayout box = Design.page(this, "الودجات", "اضغط على بلاطة لإضافتها ، وعلى الساعة أو البحث لإعداداتهما");
-
-        LinearLayout tiles = Design.card(this, box, 20);
-        glass = new ImageView[Glass.TYPES.length];
-        for (int i = 0; i < glass.length; i += 2) {
-            LinearLayout pair = new LinearLayout(this);
-            for (int j = i; j < i + 2; j++) {
-                final int type = j;
-                LinearLayout cell = new LinearLayout(this);
-                cell.setOrientation(LinearLayout.VERTICAL);
-                glass[j] = new ImageView(this);
-                glass[j].setAdjustViewBounds(true);
-                cell.addView(glass[j], new LinearLayout.LayoutParams(-1, -2));
-                TextView name = Ui.text(this, Glass.NAMES[j], 13, 0xCCFFFFFF, false);
-                name.setGravity(Gravity.CENTER);
-                cell.addView(name);
-                cell.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        Design.tap(v);
-                        add(type);
-                    }
-                });
-                pair.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
-            }
-            tiles.addView(pair, Ui.lp(this, 6));
-        }
-        tiles.addView(Design.pill(this, "موقع الطقس", new Runnable() {
-            @Override
-            public void run() {
-                open(PlaceActivity.class);
-            }
-        }), Ui.lp(this, 12));
-        paintGlass();
-
-        LinearLayout clock = Design.card(this, box, 14);
-        prev = preview(clock, ClockArt.render(this, 720, 340), WidgetConfigActivity.class);
-        clock.addView(Design.pill(this, "أضف الساعة", new Runnable() {
-            @Override
-            public void run() {
-                pin(ClockWidget.class);
-            }
-        }), Ui.lp(this, 10));
-
-        LinearLayout search = Design.card(this, box, 14);
-        prev2 = preview(search, SearchArt.render(this, 720, 130), SearchConfigActivity.class);
-        search.addView(Design.pill(this, "أضف البحث", new Runnable() {
-            @Override
-            public void run() {
-                pin(SearchWidget.class);
-            }
-        }), Ui.lp(this, 10));
-
-        mistCard(box);
-
-        LinearLayout info = Design.card(this, box, 14);
-        info.addView(Ui.text(this, "تتحدث الساعة كل دقيقة والشاشة مضاءة ما دامت خدمة FLUX (إمكانية الوصول) شغّالة.",
-                12, 0x99FFFFFF, false), Ui.lp(this, 2));
-        Design.show(this, box);
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("tab", tab);
+        out.putInt("cat", cat);
     }
 
-    private ImageView preview(LinearLayout card, android.graphics.Bitmap picture, final Class<?> settings) {
+    private void fill() {
+        body.removeAllViews();
+        if (tab == 1) themes();
+        else library();
+    }
+
+    // صف من فلتر الفئات ؛ first رقم أول فئة فيه
+    private void filter(final int first, String[] labels) {
+        int on = cat >= first && cat < first + labels.length ? cat - first : -1;
+        body.addView(Ui.chips(this, labels, on, new Ui.Choose() {
+            @Override
+            public void on(int index) {
+                cat = first + index;
+                body.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        fill();
+                    }
+                });
+            }
+        }), Ui.lp(this, 8));
+    }
+
+    private boolean shows(int category) {
+        return cat == 0 || cat == category;
+    }
+
+    private void library() {
+        filter(0, new String[]{"الكل", "الساعة", "التاريخ", "التقدّم"});
+        filter(SCHEDULE, new String[]{"الجدول والطقس", "النظام", "تفاعلي"});
+
+        for (int i = 0; i < MistWidget.TYPES.length; i++) {
+            if (!shows(MIST_CAT[i])) continue;
+            final int type = i;
+            entry(MistWidget.NAMES[i], MIST_SIZE[i], MistArt.preview(this, i), new Runnable() {
+                @Override
+                public void run() {
+                    startActivity(new Intent(WidgetsActivity.this, MistSettings.class).putExtra("type", type));
+                }
+            }, new Runnable() {
+                @Override
+                public void run() {
+                    pin(MistWidget.TYPES[type]);
+                }
+            });
+        }
+        for (int i = 0; i < Glass.TYPES.length; i++) {
+            if (!shows(GLASS_CAT[i])) continue;
+            final int type = i;
+            entry(Glass.NAMES[i] + " (زجاج)", "2×2", GlassArt.render(this, i, true),
+                    type == Glass.WEATHER ? opener(PlaceActivity.class) : null, new Runnable() {
+                        @Override
+                        public void run() {
+                            addGlass(type);
+                        }
+                    });
+        }
+        if (shows(CLOCK)) {
+            entry("ساعة FLUX", "4×2", ClockArt.render(this, 720, 340), opener(WidgetConfigActivity.class), new Runnable() {
+                @Override
+                public void run() {
+                    pin(ClockWidget.class);
+                }
+            });
+        }
+        if (shows(TOUCH)) {
+            entry("بحث FLUX", "4×1", SearchArt.render(this, 720, 130), opener(SearchConfigActivity.class), new Runnable() {
+                @Override
+                public void run() {
+                    pin(SearchWidget.class);
+                }
+            });
+        }
+        LinearLayout info = Design.card(this, body, 14);
+        info.addView(Ui.text(this, "تتحدث الساعات كل دقيقة والشاشة مضاءة ما دامت خدمة FLUX (إمكانية الوصول) شغّالة. "
+                + "ظهور الودجات الصغيرة على شاشة القفل يعتمد على قبول One UI لها.", 12, 0x99FFFFFF, false), Ui.lp(this, 2));
+    }
+
+    private void entry(String title, String size, Bitmap picture, final Runnable edit, final Runnable add) {
+        LinearLayout card = Design.card(this, body, 12);
         ImageView v = new ImageView(this);
         v.setImageBitmap(picture);
         v.setAdjustViewBounds(true);
+        v.setMaxHeight(Ui.dp(this, 170));
         card.addView(v, new LinearLayout.LayoutParams(-1, -2));
-        v.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                open(settings);
-            }
-        });
-        return v;
+        card.addView(Ui.text(this, title + " · " + size, 14, 0xE6FFFFFF, true), Ui.lp(this, 8));
+        TextView put = Design.pill(this, "إضافة إلى الشاشة", add);
+        if (edit == null) card.addView(put, Ui.lp(this, 8));
+        else card.addView(Design.pills(this, Design.pill(this, "تعديل في الاستوديو", edit), put), Ui.lp(this, 8));
     }
 
-    private void open(Class<?> page) {
-        startActivity(new Intent(this, page));
+    private void themes() {
+        int now = MistArt.theme(this);
+        for (int i = 0; i < MistArt.THEMES.length; i++) {
+            final int theme = i;
+            LinearLayout card = Design.card(this, body, 12);
+            card.addView(Ui.text(this, MistArt.THEME_NAMES[i] + (i == now ? "  ✓" : ""), 17,
+                    i == now ? 0xFFE8CE96 : 0xFFFFFFFF, true));
+            card.addView(Ui.text(this, MistArt.THEME_SUBS[i], 12, 0x99FFFFFF, false), Ui.lp(this, 2));
+            LinearLayout row = new LinearLayout(this);
+            for (int type : new int[]{MistWidget.OVERLAP, MistWidget.DISC, MistWidget.SYSTEM}) {
+                ImageView v = new ImageView(this);
+                v.setAdjustViewBounds(true);
+                v.setImageBitmap(MistArt.themed(this, i, type));
+                row.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            card.addView(row, Ui.lp(this, 10));
+            View.OnClickListener apply = new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Design.tap(v);
+                    MistArt.applyTheme(WidgetsActivity.this, theme);
+                    fill();
+                }
+            };
+            card.setOnClickListener(apply);
+        }
+        body.addView(Ui.text(this, "الثيم يغيّر كل الودجات الضبابية والذكية المثبّتة دفعة واحدة.", 12,
+                0x99FFFFFF, false), Ui.lp(this, 12));
+    }
+
+    private Runnable opener(final Class<?> page) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new Intent(WidgetsActivity.this, page));
+            }
+        };
+    }
+
+    // الطقس يسأل عن الموقع أولاً ؛ والموسيقى تحتاج قراءة الإشعارات
+    private void addGlass(int type) {
+        if (type == Glass.WEATHER && WeatherData.read(this).place.length() == 0) {
+            startActivity(new Intent(this, PlaceActivity.class));
+            return;
+        }
+        if (type == Glass.MUSIC && !MusicData.allowed(this)) {
+            Toast.makeText(this, "بعد الإضافة اضغط على الويدجت لتفعيل قراءة الإشعارات", Toast.LENGTH_LONG).show();
+        }
+        pin(Glass.TYPES[type]);
     }
 
     private void pin(Class<?> widget) {

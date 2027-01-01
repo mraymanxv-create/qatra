@@ -4,6 +4,6 @@
     android:targetCellWidth="4" android:targetCellHeight="1"
     android:updatePeriodMillis="1800000"
     android:resizeMode="horizontal|vertical"
-    android:widgetCategory="home_screen"
+    android:widgetCategory="home_screen|keyguard"
     android:previewImage="@drawable/m_prev_capsule"
     android:initialLayout="@layout/widget_glass"/>

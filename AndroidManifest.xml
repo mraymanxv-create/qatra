@@ -126,5 +126,29 @@
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/m_arc"/>
     </receiver>
+    <receiver android:name=".MistWidget$Hijri" android:exported="true" android:label="FLUX هجري">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/m_hijri"/>
+    </receiver>
+    <receiver android:name=".MistWidget$Track" android:exported="true" android:label="FLUX تقدّم">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/m_track"/>
+    </receiver>
+    <receiver android:name=".MistWidget$Count" android:exported="true" android:label="FLUX عدّاد">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/m_count"/>
+    </receiver>
+    <receiver android:name=".MistWidget$Agenda" android:exported="true" android:label="FLUX حصص">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/m_agenda"/>
+    </receiver>
+    <receiver android:name=".MistWidget$Sys" android:exported="true" android:label="FLUX نظام">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/m_system"/>
+    </receiver>
+    <receiver android:name=".MistWidget$Tap" android:exported="true" android:label="FLUX تفاعلي">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/m_tap"/>
+    </receiver>
   </application>
 </manifest>

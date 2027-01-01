@@ -18,6 +18,17 @@ import android.graphics.Typeface;
 import android.os.BatteryManager;
 
 import java.util.Calendar;
+import java.util.List;
+import java.util.Comparator;
+import java.util.Collections;
+import java.util.ArrayList;
+import java.time.temporal.ChronoField;
+import java.time.chrono.HijrahDate;
+import java.time.LocalDate;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import android.os.StatFs;
+import android.os.Environment;
 
 // رسم الودجات الضبابية: ضباب بلا إطار وأرقام تتلاشى نحو الأسفل
 final class MistArt {
@@ -32,6 +43,43 @@ final class MistArt {
     static final String[] ARC_NAMES = {"البطارية", "تقدّم اليوم", "الحصة القادمة"};
     private static final String[] MONTHS = {"يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو",
             "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"};
+
+    static final String[] BG_NAMES = {"ضبابي أسود", "زجاج أزرق", "شفاف نقي"};
+    static final String[] THEME_NAMES = {"ضبابي أسود", "زجاج أزرق غامق", "شفاف نقي", "ذهبي ليلي"};
+    static final String[] THEME_SUBS = {"أسود متدرّج إلى الشفافية دون إطار", "أزرق داكن شفاف متناسق مع FLUX",
+            "أرقام ونصوص فوق الخلفية مباشرة", "أبيض دافئ مع ذهبي هادئ"};
+    // كل ثيم: {الخلفية، لون الأرقام، لون التمييز}
+    static final int[][] THEMES = {{0, 0, 0}, {1, 0, 1}, {2, 0, 0}, {0, 3, 0}};
+    private static final String[] HIJRI_MONTHS = {"محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى",
+            "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"};
+    private static final String[] SAYINGS = {"سبحان الله وبحمده", "لا حول ولا قوة إلا بالله", "الحمد لله على كل حال",
+            "أستغفر الله العظيم", "اللهم صلِّ وسلم على نبينا محمد", "خطوة صغيرة كل يوم تصنع فرقاً", "من جدَّ وجد"};
+    private static final int DHIKR = 5; // أول خمسة أذكار والباقي حِكم
+    private static int[] preview; // ثيم مؤقت لرسم معاينة الثيمات
+
+    static int theme(Context c) {
+        SharedPreferences sp = Store.sp(c);
+        for (int i = 0; i < THEMES.length; i++) {
+            if (THEMES[i][0] == sp.getInt("m_bg", 0) && THEMES[i][1] == sp.getInt("m_num", 0)
+                    && THEMES[i][2] == sp.getInt("m_acc", 0)) return i;
+        }
+        return -1;
+    }
+
+    static void applyTheme(Context c, int i) {
+        Store.sp(c).edit().putInt("m_bg", THEMES[i][0]).putInt("m_num", THEMES[i][1])
+                .putInt("m_acc", THEMES[i][2]).apply();
+        MistWidget.refresh(c, true);
+    }
+
+    static synchronized Bitmap themed(Context c, int theme, int type) {
+        preview = THEMES[theme];
+        try {
+            return preview(c, type);
+        } finally {
+            preview = null;
+        }
+    }
 
     private static Typeface ruqaa;
     private static boolean ruqaaTried;
@@ -48,14 +96,15 @@ final class MistArt {
     }
 
     private static final class Style {
-        final int num, accent, fade, arc;
+        final int num, accent, fade, arc, bg;
         final boolean hindi;
         final Typeface digits, serif, arabic, script; // serif: أرقام الأسبوع والبطاقة ؛ script: اسم اليوم المتداخل
 
         Style(Context c) {
             SharedPreferences sp = Store.sp(c);
-            num = NUM_COLORS[clamp(sp.getInt("m_num", 0), NUM_COLORS.length)];
-            accent = ACCENTS[clamp(sp.getInt("m_acc", 0), ACCENTS.length)];
+            bg = preview != null ? preview[0] : clamp(sp.getInt("m_bg", 0), 3);
+            num = NUM_COLORS[preview != null ? preview[1] : clamp(sp.getInt("m_num", 0), NUM_COLORS.length)];
+            accent = ACCENTS[preview != null ? preview[2] : clamp(sp.getInt("m_acc", 0), ACCENTS.length)];
             fade = clamp(sp.getInt("m_fade", 1), 3);
             arc = clamp(sp.getInt("m_arc", 0), 3);
             hindi = sp.getInt("m_hindi", 0) == 1;
@@ -124,24 +173,99 @@ final class MistArt {
     }
 
     // بصمة ما يظهر على الودجت: إن لم تتغير لا نعيد الرسم
-    static String state(Context c, int type) {
+    static String state(Context c, int type, int step) {
         Calendar n = Calendar.getInstance();
         String date = n.get(Calendar.YEAR) + "." + n.get(Calendar.DAY_OF_YEAR);
         if (type == MistWidget.STACK || type == MistWidget.CAPSULE) {
             return date + " " + n.get(Calendar.HOUR_OF_DAY) + ":" + n.get(Calendar.MINUTE);
         }
-        if (type == MistWidget.WEEK) return date + " " + dayPercent();
+        if (type == MistWidget.WEEK || type == MistWidget.TRACK) return date + " " + dayPercent();
         if (type == MistWidget.ARC) {
             int[] v = arcValue(c, Store.sp(c).getInt("m_arc", 0));
             return v[0] + " " + v[1] + " " + v[2];
         }
+        if (type == MistWidget.SYSTEM) return battery(c) + " " + free();
+        if (type == MistWidget.AGENDA) {
+            StringBuilder b = new StringBuilder(date);
+            for (String[] row : agenda(c)) b.append(row[0]).append(row[1]);
+            return b.toString();
+        }
+        if (type == MistWidget.TAP) {
+            String[] item = item(c, step);
+            return item[0] + item[1];
+        }
+        if (type == MistWidget.COUNT) {
+            return date + Store.sp(c).getInt("m_cnt_day", 0) + Store.sp(c).getString("m_cnt_title", "");
+        }
         return date;
+    }
+
+    // المساحة المتاحة بالجيجابايت
+    private static String free() {
+        try {
+            long bytes = new StatFs(Environment.getDataDirectory().getPath()).getAvailableBytes();
+            return String.valueOf(bytes / 1000000000L);
+        } catch (Throwable t) {
+            return "0";
+        }
+    }
+
+    // حتى ثلاث حصص قادمة: {المادة، الوقت مع الفترة}
+    private static List<String[]> agenda(Context c) {
+        List<String[]> out = new ArrayList<String[]>();
+        if (!Profile.student(c)) return out;
+        JSONArray a = Store.arr(c, "tt");
+        Calendar n = Calendar.getInstance();
+        int today = n.get(Calendar.DAY_OF_WEEK);
+        int now = n.get(Calendar.HOUR_OF_DAY) * 60 + n.get(Calendar.MINUTE);
+        List<int[]> order = new ArrayList<int[]>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null) continue;
+            int d = o.optInt("d"), s = Store.toMin(o.optString("s"));
+            if (d < 1 || d > 7 || s < 0) continue;
+            int delta = ((d - today + 7) % 7) * 1440 + s - now;
+            if (delta < 0) delta += 7 * 1440;
+            order.add(new int[]{delta, i});
+        }
+        Collections.sort(order, new Comparator<int[]>() {
+            @Override
+            public int compare(int[] x, int[] y) {
+                return x[0] - y[0];
+            }
+        });
+        for (int i = 0; i < Math.min(3, order.size()); i++) {
+            JSONObject o = a.optJSONObject(order.get(i)[1]);
+            int d = o.optInt("d"), s = Store.toMin(o.optString("s"));
+            String when = (d == today && order.get(i)[0] < 1440 ? "" : Store.DAYS[d] + " · ")
+                    + o.optString("s") + (s < 13 * 60 ? " صباحاً" : " مساءً");
+            out.add(new String[]{o.optString("t"), when});
+        }
+        return out;
+    }
+
+    // عنصر البطاقة التفاعلية رقم step: ملاحظاتك ثم تذكيراتك ثم أذكار وحِكم
+    private static String[] item(Context c, int step) {
+        JSONArray notes = Store.arr(c, "notes"), rem = Store.arr(c, "rem");
+        int total = notes.length() + rem.length() + SAYINGS.length;
+        int i = ((step % total) + total) % total;
+        if (i < notes.length()) return new String[]{"ملاحظة", notes.optString(i)};
+        i -= notes.length();
+        if (i < rem.length()) {
+            JSONObject o = rem.optJSONObject(i);
+            if (o != null) {
+                return new String[]{"تذكير · " + Store.hm(o.optInt("h") * 60 + o.optInt("m")), o.optString("t")};
+            }
+        }
+        i = Math.max(0, i - rem.length());
+        return new String[]{i < DHIKR ? "ذِكر" : "حكمة", SAYINGS[i % SAYINGS.length]};
     }
 
     // أبعاد الصورة بالبكسل: نسبة الودجت نفسها ، وأطول ضلع لا يتجاوز 600 لتبقى خفيفة
     static int[] size(Context c, int type, int wdp, int hdp) {
         if (wdp <= 0 || hdp <= 0) {
-            int[][] def = {{320, 104}, {160, 160}, {160, 330}, {320, 72}, {160, 160}, {160, 160}};
+            int[][] def = {{320, 104}, {160, 160}, {160, 330}, {320, 72}, {160, 160}, {160, 160},
+                    {320, 150}, {320, 150}, {160, 160}, {320, 150}, {160, 160}, {320, 150}};
             wdp = def[type][0];
             hdp = def[type][1];
         }
@@ -154,10 +278,10 @@ final class MistArt {
 
     static Bitmap preview(Context c, int type) {
         int[] s = size(c, type, 0, 0);
-        return render(c, type, s[0], s[1]);
+        return render(c, type, s[0], s[1], 0);
     }
 
-    static Bitmap render(Context c, int type, int w, int h) {
+    static Bitmap render(Context c, int type, int w, int h, int step) {
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
         Style s = new Style(c);
@@ -167,7 +291,17 @@ final class MistArt {
         else if (type == MistWidget.STACK) stack(cv, p, s, w, h);
         else if (type == MistWidget.CAPSULE) capsule(cv, p, s, w, h);
         else if (type == MistWidget.DISC) disc(cv, p, s, w, h);
-        else arc(c, cv, p, s, w, h);
+        else if (type == MistWidget.ARC) arc(c, cv, p, s, w, h);
+        else {
+            RectF k = centred(w, h, w, h);
+            card(cv, p, s, k);
+            if (type == MistWidget.HIJRI) hijri(c, cv, p, s, k);
+            else if (type == MistWidget.TRACK) track(cv, p, s, k);
+            else if (type == MistWidget.COUNT) count(c, cv, p, s, k);
+            else if (type == MistWidget.AGENDA) agendaCard(c, cv, p, s, k);
+            else if (type == MistWidget.SYSTEM) system(c, cv, p, s, k);
+            else tap(c, cv, p, s, k, step);
+        }
         return b;
     }
 
@@ -199,6 +333,46 @@ final class MistArt {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(edge);
         p.setColor(0x4CB4BED2);
+        p.setMaskFilter(new BlurMaskFilter(edge * 0.6f, BlurMaskFilter.Blur.NORMAL));
+        c.drawPath(shape, p);
+        p.setMaskFilter(null);
+        p.setStyle(Paint.Style.FILL);
+        c.restore();
+    }
+
+    private static void card(Canvas c, Paint p, Style s, RectF k) {
+        if (s.bg == 0) mist(c, p, k);
+        else if (s.bg == 1) glass(c, p, k, Math.min(k.width(), k.height()) * 0.18f);
+        shadow(p, s, k);
+    }
+
+    private static void round(Canvas c, Paint p, Style s, RectF k, float radius) {
+        if (s.bg == 0) frost(c, p, k, radius);
+        else if (s.bg == 1) glass(c, p, k, radius);
+        shadow(p, s, k);
+    }
+
+    // في الثيم الشفاف لا سطح خلف النص ، فيكفيه ظل ناعم
+    private static void shadow(Paint p, Style s, RectF k) {
+        if (s.bg == 2) p.setShadowLayer(Math.min(k.width(), k.height()) * 0.03f, 0, 1, 0xB0000000);
+    }
+
+    // زجاج أزرق غامق: تعبئة متدرّجة ولمعة ناعمة على الحافة
+    private static void glass(Canvas c, Paint p, RectF r, float radius) {
+        Path shape = new Path();
+        shape.addRoundRect(r, radius, radius, Path.Direction.CW);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF000000);
+        p.setShader(new LinearGradient(0, r.top, 0, r.bottom, new int[]{0xC81B3D78, 0xC80E2550, 0xD0071330},
+                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+        c.drawPath(shape, p);
+        p.setShader(null);
+        c.save();
+        c.clipPath(shape);
+        float edge = Math.min(r.width(), r.height()) * 0.07f;
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(edge);
+        p.setColor(0x669CC4FF);
         p.setMaskFilter(new BlurMaskFilter(edge * 0.6f, BlurMaskFilter.Blur.NORMAL));
         c.drawPath(shape, p);
         p.setMaskFilter(null);
@@ -271,7 +445,7 @@ final class MistArt {
 
     private static void week(Canvas c, Paint p, Style s, int w, int h) {
         RectF k = centred(w, h, w, w * 0.33f);
-        mist(c, p, k);
+        card(c, p, s, k);
         Calendar n = Calendar.getInstance();
         // رقم اليوم على اليسار ، ثم الأيام وتحتها الشريط
         fit(c, p, s.num(n.get(Calendar.DAY_OF_MONTH), false), s.serif, s.num,
@@ -307,7 +481,7 @@ final class MistArt {
 
     private static void overlap(Canvas c, Paint p, Style s, int w, int h) {
         RectF k = centred(w, h, w, h);
-        mist(c, p, k);
+        card(c, p, s, k);
         Calendar n = Calendar.getInstance();
         fit(c, p, s.num(n.get(Calendar.DAY_OF_MONTH), false), s.serif, s.num,
                 x(k, 0.19f), y(k, 0.22f), x(k, 0.81f), y(k, 0.73f), tail(s, 255, 220, 100));
@@ -323,7 +497,7 @@ final class MistArt {
 
     private static void stack(Canvas c, Paint p, Style s, int w, int h) {
         RectF k = centred(w, h, h * 0.52f, h);
-        mist(c, p, k);
+        card(c, p, s, k);
         Calendar n = Calendar.getInstance();
         // تدرّج واحد من أعلى الساعة إلى أسفل الدقائق
         int end = tail(s, 110, 45, 0);
@@ -336,7 +510,7 @@ final class MistArt {
 
     private static void capsule(Canvas c, Paint p, Style s, int w, int h) {
         RectF k = centred(w, h, h * 2.6f, w / 2.4f);
-        frost(c, p, k, k.height() / 2f);
+        round(c, p, s, k, k.height() / 2f);
         Calendar n = Calendar.getInstance();
         String time = s.num(n.get(Calendar.HOUR_OF_DAY), true) + ":" + s.num(n.get(Calendar.MINUTE), true);
         fit(c, p, time, s.digits, s.num, x(k, 0.19f), y(k, 0.28f), x(k, 0.80f), y(k, 0.73f),
@@ -348,7 +522,7 @@ final class MistArt {
     private static void disc(Canvas c, Paint p, Style s, int w, int h) {
         float side = Math.min(w, h) * 0.96f;
         RectF k = centred(w, h, side, side);
-        frost(c, p, k, side / 2f);
+        round(c, p, s, k, side / 2f);
         Calendar n = Calendar.getInstance();
         fit(c, p, s.num(n.get(Calendar.DAY_OF_MONTH), false), s.digits, s.num,
                 x(k, 0.23f), y(k, 0.31f), x(k, 0.75f), y(k, 0.69f), tail(s, 140, 60, 0));
@@ -361,7 +535,8 @@ final class MistArt {
 
     private static void arc(Context ctx, Canvas c, Paint p, Style s, int w, int h) {
         int[] v = arcValue(ctx, s.arc);
-        float pad = w * 0.10f;
+        if (s.bg == 1) glass(c, p, centred(w, h, w * 0.96f, w * 0.96f), w * 0.48f);
+        float pad = w * (s.bg == 1 ? 0.17f : 0.10f);
         RectF ring = new RectF(pad, pad, w - pad, h - pad);
         p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
@@ -374,5 +549,172 @@ final class MistArt {
         p.setStyle(Paint.Style.FILL);
         fit(c, p, s.num(v[0], false), s.digits, s.num, w * 0.27f, h * 0.34f, w * 0.73f, h * 0.64f,
                 tail(s, 180, 90, 20));
+    }
+
+    // سطر يصغر خطه حتى يسعه العرض ؛ x نقطة المحاذاة
+    private static void line(Canvas c, Paint p, String text, Typeface face, int color, float size,
+                             float x, float base, Paint.Align align, float max) {
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(face);
+        p.setTextAlign(align);
+        p.setTextSize(size);
+        float wide = p.measureText(text);
+        if (wide > max && wide > 0) p.setTextSize(size * max / wide);
+        p.setColor(color);
+        c.drawText(text, x, base, p);
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private static boolean wide(RectF k) {
+        return k.width() > k.height() * 1.5f;
+    }
+
+    private static void hijri(Context ctx, Canvas c, Paint p, Style s, RectF k) {
+        Calendar n = Calendar.getInstance();
+        int shift = clamp(Store.sp(ctx).getInt("m_hshift", 2), 5) - 2;
+        HijrahDate h = HijrahDate.from(LocalDate.now().plusDays(shift));
+        String sep = Store.sp(ctx).getInt("m_sep", 0) == 0 ? "، " : " ";
+        String day = Store.DAYS[n.get(Calendar.DAY_OF_WEEK)];
+        String hm = HIJRI_MONTHS[h.get(ChronoField.MONTH_OF_YEAR) - 1];
+        String hd = s.num(h.get(ChronoField.DAY_OF_MONTH), false);
+        String hy = s.num(h.get(ChronoField.YEAR), false);
+        String gm = MONTHS[n.get(Calendar.MONTH)];
+        String gd = s.num(n.get(Calendar.DAY_OF_MONTH), false);
+        String gy = s.num(n.get(Calendar.YEAR), false);
+        float u = k.height();
+        if (wide(k)) {
+            line(c, p, day, s.arabic, s.accent, u * 0.13f, x(k, 0.5f), y(k, 0.22f), Paint.Align.CENTER, k.width() * 0.5f);
+            fit(c, p, hd, s.serif, s.num, x(k, 0.60f), y(k, 0.31f), x(k, 0.86f), y(k, 0.66f), 255);
+            fit(c, p, gd, s.serif, alpha(s.num, 0xB0), x(k, 0.14f), y(k, 0.31f), x(k, 0.40f), y(k, 0.66f), 255);
+            line(c, p, hm + sep + hy, s.arabic, s.accent, u * 0.11f, x(k, 0.73f), y(k, 0.83f),
+                    Paint.Align.CENTER, k.width() * 0.4f);
+            line(c, p, gm + sep + gy, s.arabic, alpha(s.num, 0xB0), u * 0.11f, x(k, 0.27f), y(k, 0.83f),
+                    Paint.Align.CENTER, k.width() * 0.4f);
+        } else {
+            line(c, p, day, s.arabic, alpha(s.num, 0xC0), u * 0.11f, x(k, 0.5f), y(k, 0.19f),
+                    Paint.Align.CENTER, k.width() * 0.8f);
+            fit(c, p, hd, s.serif, s.num, x(k, 0.22f), y(k, 0.26f), x(k, 0.78f), y(k, 0.60f), 255);
+            line(c, p, hm + sep + hy, s.arabic, s.accent, u * 0.12f, x(k, 0.5f), y(k, 0.74f),
+                    Paint.Align.CENTER, k.width() * 0.8f);
+            line(c, p, gd + " " + gm + sep + gy, s.arabic, alpha(s.num, 0x99), u * 0.085f, x(k, 0.5f), y(k, 0.88f),
+                    Paint.Align.CENTER, k.width() * 0.8f);
+        }
+    }
+
+    private static void track(Canvas c, Paint p, Style s, RectF k) {
+        Calendar n = Calendar.getInstance();
+        String[] names = {"اليوم", "الشهر", "السنة"};
+        int[] value = {dayPercent(),
+                (n.get(Calendar.DAY_OF_MONTH) - 1) * 100 / n.getActualMaximum(Calendar.DAY_OF_MONTH),
+                (n.get(Calendar.DAY_OF_YEAR) - 1) * 100 / n.getActualMaximum(Calendar.DAY_OF_YEAR)};
+        float size = Math.min(k.height() * 0.11f, k.width() * 0.055f);
+        for (int i = 0; i < 3; i++) {
+            float mid = y(k, 0.24f + 0.26f * i);
+            line(c, p, names[i], s.arabic, s.num, size, x(k, 0.92f), mid + size * 0.35f,
+                    Paint.Align.RIGHT, k.width() * 0.16f);
+            float l = x(k, 0.23f), r = x(k, 0.72f), t = mid - k.height() * 0.018f, b = mid + k.height() * 0.018f;
+            bar(c, p, l, t, r, b, alpha(s.num, 0x2A));
+            bar(c, p, r - (r - l) * value[i] / 100f, t, r, b, s.accent);
+            line(c, p, s.num(value[i], false) + (s.hindi ? "٪" : "%"), s.arabic, s.accent, size,
+                    x(k, 0.08f), mid + size * 0.35f, Paint.Align.LEFT, k.width() * 0.13f);
+        }
+    }
+
+    private static void count(Context ctx, Canvas c, Paint p, Style s, RectF k) {
+        SharedPreferences sp = Store.sp(ctx);
+        int target = sp.getInt("m_cnt_day", 0);
+        String title = sp.getString("m_cnt_title", "").trim();
+        if (title.length() == 0) title = "العدّاد التنازلي";
+        long left = target == 0 ? -1 : target - LocalDate.now().toEpochDay();
+        String number = target == 0 ? "؟" : s.num((int) Math.max(0, left), false);
+        String under = target == 0 ? "اختر التاريخ من الاستوديو" : left > 0 ? "يوماً متبقياً" : left == 0 ? "اليوم" : "انتهى";
+        float u = k.height();
+        if (wide(k)) {
+            line(c, p, title, s.arabic, s.accent, u * 0.17f, x(k, 0.92f), y(k, 0.45f), Paint.Align.RIGHT, k.width() * 0.46f);
+            line(c, p, under, s.arabic, alpha(s.num, 0xB0), u * 0.11f, x(k, 0.92f), y(k, 0.68f),
+                    Paint.Align.RIGHT, k.width() * 0.46f);
+            fit(c, p, number, s.digits, s.num, x(k, 0.08f), y(k, 0.24f), x(k, 0.40f), y(k, 0.76f), tail(s, 210, 150, 70));
+        } else {
+            line(c, p, title, s.arabic, s.accent, u * 0.12f, x(k, 0.5f), y(k, 0.22f), Paint.Align.CENTER, k.width() * 0.8f);
+            fit(c, p, number, s.digits, s.num, x(k, 0.18f), y(k, 0.31f), x(k, 0.82f), y(k, 0.70f), tail(s, 210, 150, 70));
+            line(c, p, under, s.arabic, alpha(s.num, 0xB0), u * 0.09f, x(k, 0.5f), y(k, 0.85f),
+                    Paint.Align.CENTER, k.width() * 0.8f);
+        }
+    }
+
+    private static void agendaCard(Context ctx, Canvas c, Paint p, Style s, RectF k) {
+        List<String[]> rows = agenda(ctx);
+        float u = Math.min(k.height(), k.width() * 0.55f);
+        line(c, p, "الحصص القادمة", s.arabic, s.accent, u * 0.11f, x(k, 0.92f), y(k, 0.20f),
+                Paint.Align.RIGHT, k.width() * 0.8f);
+        if (rows.isEmpty()) {
+            line(c, p, "لا حصص في الجدول", s.arabic, alpha(s.num, 0xA0), u * 0.12f, x(k, 0.5f), y(k, 0.60f),
+                    Paint.Align.CENTER, k.width() * 0.8f);
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            float base = y(k, 0.42f + 0.22f * i);
+            line(c, p, rows.get(i)[0], s.arabic, i == 0 ? s.num : alpha(s.num, 0xB0), u * 0.12f,
+                    x(k, 0.92f), base, Paint.Align.RIGHT, k.width() * 0.46f);
+            line(c, p, rows.get(i)[1], s.arabic, alpha(s.accent, i == 0 ? 0xFF : 0xB0), u * 0.095f,
+                    x(k, 0.08f), base, Paint.Align.LEFT, k.width() * 0.36f);
+        }
+    }
+
+    private static void system(Context ctx, Canvas c, Paint p, Style s, RectF k) {
+        String[] value = {s.num(battery(ctx), false) + (s.hindi ? "٪" : "%"), s.num(Integer.parseInt(free()), false)};
+        String[] label = {"البطارية", "ج.ب متاحة"};
+        boolean row = k.width() > k.height() * 1.3f;
+        for (int i = 0; i < 2; i++) {
+            // الأولى على اليمين أو في الأعلى
+            float l = row ? x(k, i == 0 ? 0.55f : 0.10f) : x(k, 0.18f);
+            float r = row ? x(k, i == 0 ? 0.90f : 0.45f) : x(k, 0.82f);
+            float t = row ? y(k, 0.20f) : y(k, i == 0 ? 0.11f : 0.55f);
+            float h = k.height() * (row ? 0.42f : 0.23f);
+            fit(c, p, value[i], s.digits, s.num, l, t, r, t + h, tail(s, 220, 160, 90));
+            line(c, p, label[i], s.arabic, s.accent, k.height() * (row ? 0.13f : 0.08f), (l + r) / 2f,
+                    row ? y(k, 0.82f) : t + h + k.height() * 0.11f, Paint.Align.CENTER, r - l);
+        }
+    }
+
+    // يقسم النص على أسطر لا تتجاوز العرض
+    private static List<String> wrap(Paint p, String text, float max) {
+        List<String> out = new ArrayList<String>();
+        String cur = "";
+        for (String word : text.trim().split("\\s+")) {
+            String next = cur.length() == 0 ? word : cur + " " + word;
+            if (cur.length() > 0 && p.measureText(next) > max) {
+                out.add(cur);
+                cur = word;
+            } else {
+                cur = next;
+            }
+        }
+        out.add(cur);
+        return out;
+    }
+
+    private static void tap(Context ctx, Canvas c, Paint p, Style s, RectF k, int step) {
+        String[] item = item(ctx, step);
+        float u = Math.min(k.width(), k.height());
+        line(c, p, item[0], s.arabic, s.accent, u * 0.10f, x(k, 0.5f), y(k, 0.18f), Paint.Align.CENTER, k.width() * 0.8f);
+        p.setTypeface(s.arabic);
+        float size = u * 0.16f, max = k.width() * 0.82f;
+        p.setTextSize(size);
+        List<String> lines = wrap(p, item[1], max);
+        // نصغّر الخط حتى يكفيه ثلاثة أسطر ، وما زاد بعد ذلك يُختصر
+        while (lines.size() > 3 && size > u * 0.10f) {
+            size *= 0.92f;
+            p.setTextSize(size);
+            lines = wrap(p, item[1], max);
+        }
+        int shown = Math.min(3, lines.size());
+        float first = y(k, 0.57f) - (shown - 1) * size * 0.7f;
+        for (int i = 0; i < shown; i++) {
+            String text = i == 2 && lines.size() > 3 ? lines.get(i) + " …" : lines.get(i);
+            line(c, p, text, s.arabic, s.num, size, x(k, 0.5f), first + i * size * 1.4f, Paint.Align.CENTER, max);
+        }
+        line(c, p, "اضغط للتالي", s.arabic, alpha(s.num, 0x66), u * 0.065f, x(k, 0.5f), y(k, 0.93f),
+                Paint.Align.CENTER, k.width() * 0.6f);
     }
 }

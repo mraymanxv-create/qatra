@@ -14,10 +14,14 @@ import java.util.HashMap;
 
 // الودجات الضبابية الستة: صورة واحدة لكل ودجت ، ولا تُعاد إلا إن تغيّر ما تعرضه
 public class MistWidget extends AppWidgetProvider {
-    static final int WEEK = 0, OVERLAP = 1, STACK = 2, CAPSULE = 3, DISC = 4, ARC = 5;
-    static final Class<?>[] TYPES = {Week.class, Overlap.class, Stack.class, Capsule.class, Disc.class, Arc.class};
+    static final int WEEK = 0, OVERLAP = 1, STACK = 2, CAPSULE = 3, DISC = 4, ARC = 5,
+            HIJRI = 6, TRACK = 7, COUNT = 8, AGENDA = 9, SYSTEM = 10, TAP = 11;
+    static final Class<?>[] TYPES = {Week.class, Overlap.class, Stack.class, Capsule.class, Disc.class, Arc.class,
+            Hijri.class, Track.class, Count.class, Agenda.class, Sys.class, Tap.class};
     static final String[] NAMES = {"شريط الأسبوع وتقدّم اليوم", "بطاقة اليوم المتداخلة", "الأرقام المكدّسة",
-            "كبسولة الساعة", "قرص التاريخ", "قوس التقدّم"};
+            "كبسولة الساعة", "قرص التاريخ", "قوس التقدّم",
+            "التاريخ المزدوج", "تقدّم اليوم والشهر والسنة", "العدّاد التنازلي", "الجدول اليومي",
+            "معلومات النظام", "بدّل بالضغط"};
     // ما رُسم آخر مرة لكل ودجت
     private static final HashMap<Integer, String> DRAWN = new HashMap<Integer, String>();
 
@@ -27,6 +31,25 @@ public class MistWidget extends AppWidgetProvider {
     public static class Capsule extends MistWidget { }
     public static class Disc extends MistWidget { }
     public static class Arc extends MistWidget { }
+    public static class Hijri extends MistWidget { }
+    public static class Track extends MistWidget { }
+    public static class Count extends MistWidget { }
+    public static class Agenda extends MistWidget { }
+    public static class Sys extends MistWidget { }
+
+    public static class Tap extends MistWidget {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            if (!"flux.tap.next".equals(i.getAction())) {
+                super.onReceive(c, i);
+                return;
+            }
+            int id = i.getIntExtra("id", 0);
+            String key = "m_tap_" + id;
+            Store.sp(c).edit().putInt(key, Store.sp(c).getInt(key, 0) + 1).apply();
+            draw(c, AppWidgetManager.getInstance(c), id, TAP, true);
+        }
+    }
 
     private int type() {
         for (int i = 0; i < TYPES.length; i++) if (TYPES[i] == getClass()) return i;
@@ -63,24 +86,34 @@ public class MistWidget extends AppWidgetProvider {
         } catch (Throwable ignored) { }
     }
 
-    private static void draw(Context c, AppWidgetManager m, int id, int type, boolean force) {
+    static void draw(Context c, AppWidgetManager m, int id, int type, boolean force) {
         try {
             Bundle o = m.getAppWidgetOptions(id);
             int wd = o.getInt("appWidgetMinWidth", 0);
             int hd = o.getInt("appWidgetMaxHeight", 0);
             int[] size = MistArt.size(c, type, wd, hd);
-            String key = MistArt.state(c, type) + "|" + size[0] + "x" + size[1];
+            int step = type == TAP ? Store.sp(c).getInt("m_tap_" + id, 0) : 0;
+            String key = MistArt.state(c, type, step) + "|" + size[0] + "x" + size[1];
             synchronized (DRAWN) {
                 if (!force && key.equals(DRAWN.get(id))) return;
             }
             RemoteViews v = new RemoteViews(c.getPackageName(), Glass.id(c, "widget_glass", "layout"));
             int img = Glass.id(c, "g_img", "id");
-            v.setImageViewBitmap(img, MistArt.render(c, type, size[0], size[1]));
-            Intent open = type == STACK || type == CAPSULE ? new Intent(AlarmClock.ACTION_SHOW_ALARMS)
-                    : new Intent(c, WidgetsActivity.class);
-            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            v.setOnClickPendingIntent(img, PendingIntent.getActivity(c, 60 + type, open,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            v.setImageViewBitmap(img, MistArt.render(c, type, size[0], size[1], step));
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+            if (type == TAP) {
+                // الضغط يبدّل المحتوى دون فتح التطبيق
+                Intent next = new Intent(c, Tap.class).setAction("flux.tap.next").putExtra("id", id);
+                v.setOnClickPendingIntent(img, PendingIntent.getBroadcast(c, id, next, flags));
+            } else {
+                Intent open = type == STACK || type == CAPSULE ? new Intent(AlarmClock.ACTION_SHOW_ALARMS)
+                        : type == AGENDA ? new Intent(c, TimetableActivity.class)
+                        : type == SYSTEM ? new Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
+                        : type == COUNT ? new Intent(c, MistSettings.class).putExtra("type", COUNT)
+                        : new Intent(c, WidgetsActivity.class);
+                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                v.setOnClickPendingIntent(img, PendingIntent.getActivity(c, 60 + type, open, flags));
+            }
             m.updateAppWidget(id, v);
             synchronized (DRAWN) {
                 DRAWN.put(id, key);
