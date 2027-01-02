@@ -174,4 +174,78 @@ final class Gemini {
         if (out.length() == 0) throw new Exception("لم أجد حصصاً واضحة في الصورة، جرّب صورة أوضح");
         return out;
     }
+
+    // ===== أمر صوتي: رد JSON واحد، بمهلة قصيرة =====
+    interface Reply {
+        void ok(JSONObject action);
+        void fail(String why);
+    }
+
+    static void command(Context c, final String system, final String user, final Reply done) {
+        final String key = Store.key(c);
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String why = "Gemini مشغول الآن، أعد المحاولة";
+                for (String model : MODELS) {
+                    java.net.HttpURLConnection h = null;
+                    try {
+                        JSONObject body = new JSONObject()
+                                .put("system_instruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", system))))
+                                .put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", user)))))
+                                .put("generationConfig", new JSONObject().put("responseMimeType", "application/json").put("temperature", 0));
+                        h = (java.net.HttpURLConnection) new java.net.URL(
+                                "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
+                        h.setConnectTimeout(8000);
+                        h.setReadTimeout(15000);
+                        h.setRequestMethod("POST");
+                        h.setDoOutput(true);
+                        h.setRequestProperty("Content-Type", "application/json");
+                        h.setRequestProperty("x-goog-api-key", key);
+                        java.io.OutputStream out = h.getOutputStream();
+                        out.write(body.toString().getBytes("UTF-8"));
+                        out.close();
+                        int code = h.getResponseCode();
+                        if (code == 200) {
+                            java.io.InputStream in = h.getInputStream();
+                            java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+                            byte[] buf = new byte[8192];
+                            for (int n; (n = in.read(buf)) > 0; ) all.write(buf, 0, n);
+                            in.close();
+                            String text = new JSONObject(all.toString("UTF-8")).getJSONArray("candidates").getJSONObject(0)
+                                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text");
+                            final JSONObject action = new JSONObject(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1));
+                            main.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    done.ok(action);
+                                }
+                            });
+                            return;
+                        }
+                        if (code == 400 || code == 401 || code == 403) {
+                            why = "مفتاح Gemini غير مقبول (" + code + ")";
+                            break;
+                        }
+                        why = code == 429 ? "تجاوزت حد Gemini المجاني مؤقتاً" : "خطأ من Gemini (" + code + ")";
+                    } catch (java.net.UnknownHostException e) {
+                        why = "لا يوجد إنترنت";
+                        break;
+                    } catch (Exception e) {
+                        why = "تعذر الاتصال بـ Gemini";
+                    } finally {
+                        if (h != null) h.disconnect();
+                    }
+                }
+                final String message = why;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        done.fail(message);
+                    }
+                });
+            }
+        }).start();
+    }
 }

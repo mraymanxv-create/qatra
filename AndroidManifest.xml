@@ -3,6 +3,7 @@
   <queries>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
+    <intent><action android:name="android.speech.RecognitionService"/></intent>
   </queries>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -11,6 +12,7 @@
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application android:icon="@mipmap/flux_icon" android:label="FLUX" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
     <meta-data android:name="com.samsung.android.support.ongoing_activity" android:value="true"/>
     <activity android:name=".MainActivity" android:exported="true">
@@ -27,6 +29,7 @@
     <activity android:name=".NotifActivity" android:exported="false"/>
     <activity android:name=".EffectsActivity" android:exported="false"/>
     <activity android:name=".StandbySettings" android:exported="false"/>
+    <activity android:name=".VoiceSettings" android:exported="false"/>
     <activity android:name=".DevActivity" android:exported="false"/>
     <activity android:name=".CornerActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>
     <activity android:name=".WidgetsActivity" android:exported="false"/>

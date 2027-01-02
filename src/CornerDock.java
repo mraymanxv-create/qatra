@@ -36,9 +36,10 @@ import java.util.List;
 
 // زر اللؤلؤة المجوفة في أقصى الأسفل، وعمود الاختصارات الزجاجي
 final class CornerDock {
-    private static final String[] LABELS = {"الكيبورد", "تقسيم", "ثنائي", "لقطة", "الإشعارات", "تشغيل", "قفل"};
+    private static final String[] LABELS = {"الكيبورد", "تقسيم", "ثنائي", "لقطة", "الإشعارات", "تشغيل", "قفل", "صوت"};
     // تقسيم وثنائي يعتمدان على حركات سامسونج
-    private static final int[] ITEMS = Profile.samsung() ? new int[]{0, 1, 2, 3, 4, 5, 6} : new int[]{0, 3, 4, 5, 6};
+    private static final int[] ALL = Profile.samsung() ? new int[]{0, 1, 2, 3, 4, 5, 6} : new int[]{0, 3, 4, 5, 6};
+    private int[] ITEMS = ALL;
     private static final int ORB = 46, MINI = 28, COL = 58, STEP = 50;
 
     private final AccessibilityService s;
@@ -186,6 +187,11 @@ final class CornerDock {
             return;
         }
         column = new Column(s);
+        // الميكروفون أسفل العمود ، أقرب ما يكون للإبهام
+        if (s.getSharedPreferences("qatra", 0).getBoolean("va_dock", true)) {
+            ITEMS = java.util.Arrays.copyOf(ALL, ALL.length + 1);
+            ITEMS[ALL.length] = 7;
+        } else ITEMS = ALL;
         int h = (int) ((ITEMS.length * STEP + 12) * d);
         try {
             s.getSystemService(WindowManager.class).addView(column,
@@ -244,7 +250,8 @@ final class CornerDock {
                 AudioManager am = s.getSystemService(AudioManager.class);
                 am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
                 am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-            } else global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
+            } else if (i == 7) { if (DropService.instance != null) DropService.instance.voiceStart(); }
+            else global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
         } catch (Throwable t) {
             DropService.lastError = "اختصار: " + t;
             say("تعذر تنفيذ الاختصار");
@@ -369,6 +376,10 @@ final class CornerDock {
             public void run() {
                 held = true;
                 closeColumn();
+                if (prefs().getBoolean("va_orb", false)) {
+                    if (DropService.instance != null) DropService.instance.voiceStart();
+                    return;
+                }
                 Intent set = new Intent(s, CornerActivity.class);
                 set.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 s.startActivity(set);
@@ -551,6 +562,11 @@ final class CornerDock {
                 c.drawPath(path, p);
                 line(c, 6, -7, 6, 7);
                 line(c, 10, -7, 10, 7);
+            } else if (i == 7) {
+                rect.set(-4 * d, -11 * d, 4 * d, 3 * d);
+                c.drawRoundRect(rect, 4 * d, 4 * d, p);
+                c.drawArc(new RectF(-8 * d, -8 * d, 8 * d, 7 * d), 20, 140, false, p);
+                line(c, 0, 7, 0, 11);
             } else {
                 box(c, -8, -1, 8, 10);
                 c.drawArc(new RectF(-5 * d, -10 * d, 5 * d, 2 * d), 180, 180, false, p);

@@ -31,6 +31,7 @@ public class DropService extends AccessibilityService {
     private EdgeView edge;
     private boolean listening = false;
     private CornerDock dock;
+    private VoiceAgent voice;
     private CamTapView camFx;
     private View camCatcher;
     private DockBarView dockBar;
@@ -48,6 +49,16 @@ public class DropService extends AccessibilityService {
             showStandby(false);
         }
     };
+
+    void voiceStart() {
+        if (standby != null) return;
+        if (voice == null) voice = new VoiceAgent(this);
+        voice.start();
+    }
+
+    private void voiceStop() {
+        if (voice != null) voice.stop();
+    }
 
     void resetDock() {
         if (dock == null) return;
@@ -82,6 +93,7 @@ public class DropService extends AccessibilityService {
                 }, 250);
             } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 if (glassBar != null) glassBar.stop();
+                voiceStop();
                 remove();
                 removePanel();
                 removeEdge();
@@ -174,6 +186,7 @@ public class DropService extends AccessibilityService {
         removeCamCatcher();
         removeCamFx();
         removeDockBar();
+        voiceStop();
         if (ring != null) ring.stop();
         if (motion != null) motion.reset();
         if (dock != null) dock.remove();
@@ -195,6 +208,7 @@ public class DropService extends AccessibilityService {
         removeCamCatcher();
         removeCamFx();
         removeDockBar();
+        voiceStop();
         if (motion != null) motion.remove();
         if (dock != null) dock.remove();
         try { if (bt != null) unregisterReceiver(bt); } catch (Throwable ignored) { }
@@ -231,6 +245,7 @@ public class DropService extends AccessibilityService {
     @Override
     public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
+        voiceStop();
         resetDock();
         removeCamCatcher();
         camSync();
@@ -667,7 +682,8 @@ public class DropService extends AccessibilityService {
             });
             if (!add(wm, camFx, camFx.windowHeight(), WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) camFx = null;
             camSync();
-            if (prefs().getBoolean("fx_dock", true)) showDockBar();
+            if (prefs().getBoolean("va_cam", false)) voiceStart();
+            else if (prefs().getBoolean("fx_dock", true)) showDockBar();
         } catch (Exception e) {
             lastError = "ضغط الكاميرا: " + e;
         }

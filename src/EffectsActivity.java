@@ -91,6 +91,12 @@ public class EffectsActivity extends Activity {
                 open(2);
             }
         });
+        Design.link(this, box, 14, Design.BELL, 0xFF6FD6FF, "المساعد الصوتي", "قل: انزل، افتح إنستقرام، اضغط على إعجاب", new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new android.content.Intent(EffectsActivity.this, VoiceSettings.class));
+            }
+        });
         Design.link(this, box, 14, Design.GRID, 0xFF8FB8FF, "وضع المكتب الزجاجي", "ساعة وطقس وموعدك أثناء الشحن", new Runnable() {
             @Override
             public void run() {

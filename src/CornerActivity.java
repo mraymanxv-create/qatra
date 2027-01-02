@@ -43,6 +43,24 @@ public class CornerActivity extends Activity {
             }
         });
 
+        LinearLayout voice = Design.card(this, box, 14);
+        final Design.Toggle hold = new Design.Toggle(this);
+        hold.set(prefs.getBoolean("va_orb", false));
+        row(voice, "ضغطة مطولة تشغل المساعد الصوتي", "بدل فتح هذه الصفحة", hold, new Runnable() {
+            @Override
+            public void run() {
+                boolean on = !prefs.getBoolean("va_orb", false);
+                prefs.edit().putBoolean("va_orb", on).apply();
+                hold.set(on);
+            }
+        });
+        row(voice, "إعدادات المساعد الصوتي", "الإذن واللغة والأوامر المتواصلة", Design.chevron(this), new Runnable() {
+            @Override
+            public void run() {
+                startActivity(new Intent(CornerActivity.this, VoiceSettings.class));
+            }
+        });
+
         if (Profile.samsung()) {
             LinearLayout pair = Design.card(this, box, 14);
             first = row(pair, "ثنائي، التطبيق الأول", " ", Design.chevron(this), new Runnable() {
